@@ -1,0 +1,11 @@
+.DS_Store
+*.xcuserstate
+xcuserdata/
+.build/
+DerivedData/
+/*.app/
+/*.zip
+/动作预览.mp4
+/桌宠造型预览.html
+/造型参考.png
+/旧版*/

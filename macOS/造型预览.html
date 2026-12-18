@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>咕咕嘎嘎 · 小小恶作剧</title>
+<style>
+*{box-sizing:border-box}body{margin:0;--ink:#273d51;--muted:#4b667a;--glass:#ffffffaa;--line:#fff9;--focus:#24618d;color:var(--ink);background:#c2dff5;font:15px/1.4 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+main{background:radial-gradient(ellipse 80% 80% at 90% 10%,#e6f3ff,transparent),radial-gradient(ellipse 80% 50% at 12% 92%,#fce6e4,transparent),linear-gradient(155deg,#96c5e8,#cbe1f7 65%,#adc9e3);height:100dvh;min-height:460px;display:flex;flex-direction:column;overflow:hidden}
+body[data-tone="1"] main{background:radial-gradient(ellipse at 70% 35%,#fff9e8,transparent 62%),linear-gradient(165deg,#f7eee8,#f1dbd1)}body[data-tone="1"]{--ink:#533532;--muted:#845c52;--focus:#a55d54}
+body[data-tone="2"]{--ink:#f6f8ff;--glass:#19273a99;--line:#c3d4f038;--muted:#c7d6e7;--focus:#f6fafc}
+body[data-tone="2"] main{background:radial-gradient(ellipse 70% 90% at 20% 90%,#33405a,transparent),linear-gradient(145deg,#26324c,#172338 60%,#0f1524)}
+button{border:none;border-radius:16px;color:inherit;cursor:pointer;font:inherit;padding:0;background:none;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+header,.title,.options,.tones,.modes,nav,footer,.card{display:flex;align-items:center}
+header{justify-content:space-between;padding:clamp(18px,3.8vw,46px);padding-bottom:0}
+.title{gap:11px;font-weight:720;font-size:24px;letter-spacing:.025em}.nose{width:38px;height:28px;border-radius:53% 53% 45% 45% / 61% 61% 42% 42%;background:linear-gradient(175deg,#ffc6c4,#ff97a6);box-shadow:inset 0 -2px 3px #de658870,inset 0 2px 4px #fff7;display:flex;align-items:center;justify-content:center;gap:6px;transform:rotate(-10deg)}.nose:before,.nose:after{content:'';width:5px;height:9px;border-radius:100%;background:#a54557}
+.options{gap:15px}.tones,.modes,nav{padding:5px;gap:5px;border:1px solid var(--line);border-radius:40px;background:var(--glass);box-shadow:0 6px 26px #25344b09}.tones{padding:8px 11px;gap:10px}.tone{width:25px;height:25px;border-radius:50%;box-shadow:inset 0 0 0 1px #353b4910}.tone[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}.mode{color:var(--muted);font-weight:540;font-size:13px;padding:7px 15px;white-space:nowrap}.mode[aria-pressed=true]{color:var(--glass-on,#fff);background:var(--ink)}[data-tone="2"] .mode{--glass-on:#243045}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:center;position:relative;margin:12px 0}
+#actor{position:relative;display:flex;align-items:end;justify-content:center;user-select:none;max-width:100%}
+.sprite{display:block;position:relative;overflow:hidden;pointer-events:none;flex:none}.sprite img{position:absolute;max-width:none;height:auto;user-select:none}
+#actor:before{content:'';background:radial-gradient(ellipse,#2a243c48,transparent 68%);position:absolute;width:105%;height:9%;bottom:-4%;pointer-events:none}
+#actor.peek:before{display:none}#actor.peek{border-radius:0 0 9% 9%;overflow:hidden;border-bottom:2px solid #ffffff73}
+footer{flex-direction:column;padding:0 10px clamp(16px,3.8vh,42px);gap:15px}
+nav{padding:9px;gap:5px;border-radius:27px;max-width:100%}
+.card{flex-direction:column;justify-content:space-around;position:relative;width:clamp(54px,8vw,86px);height:clamp(72px,12vh,100px);font-size:13px;gap:5px;padding:7px 3px;color:var(--muted);border-radius:19px}
+.card[aria-pressed=true]{background:#fff;color:#213b55;box-shadow:0 3px 12px #142f5215}.card:hover{background:#fff5}.card[aria-pressed=true]:hover{background:#fff}
+.card:last-child{margin-left:10px}.card:last-child:before{content:"";position:absolute;left:-8px;width:1px;height:65%;background:#8593a450}
+.thumb{flex:1;display:grid;align-items:end;justify-content:center}
+
+.hint{display:flex;align-items:center;justify-content:center;gap:16px;font-size:13px;color:var(--muted)}
+#play{color:var(--glass-on,#fff);background:var(--ink);font-weight:600;letter-spacing:.02em;padding:9px 18px;border-radius:25px}
+[data-tone="2"] #play {--glass-on:#243045}
+#play:hover{filter:brightness(1.25)}#play:active{transform:scale(.98)}
+#actor{touch-action:manipulation}
+@media(max-width:470px){.card{font-size:10px!important}.hint{gap:9px;font-size:12px}#play{padding:8px 12px}}
+
+@media(max-width:630px){header{flex-wrap:wrap;gap:14px}.title{font-size:19px}.nose{width:30px;height:23px}.tones{padding:7px 9px;gap:9px}.tone{height:18px;width:18px}.mode{font-size:12px;padding:4px 10px}.options{gap:7px}.title{gap:7px}.card{width:calc((100vw - 57px)/9);font-size:11px;gap:4px;height:68px;border-radius:12px;padding:6px 0}.card:last-child{margin-left:5px}.card:last-child:before{left:-4px}nav{padding:5px;gap:2px;border-radius:16px}footer{gap:9px}}
+@media(max-width:440px){header{justify-content:center;flex-direction:column}.options{gap:14px}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="title"><img src="../造型素材/13-猪鼻子.png" width="38" alt="">咕咕嘎嘎</div>
+<div class="options">
+<div class="modes" aria-label="预览大小"><button class="mode" aria-pressed="true">放大看</button><button class="mode" aria-pressed="false">桌宠 144 px</button></div>
+<div class="tones" aria-label="背景"><button class="tone" style="background:#a4d4fa" aria-pressed="true" aria-label="晴空"></button><button class="tone" style="background:#ffdfce" aria-pressed="false" aria-label="奶杏"></button><button class="tone" style="background:#283453" aria-pressed="false" aria-label="夜色"></button></div>
+</div>
+</header>
+<div class="stage"><button id="actor" aria-label="点击播放小小恶作剧"></button></div>
+<footer><nav aria-label="姿势"></nav><div class="hint"><button id="play"></button><span>点她也能演，点小图看单张</span></div></footer>
+</main>
+<script>
+const sheets=["../造型素材/01-坏笑-斜眼-抠鼻子-瞪眼.png","../造型素材/02-抢光标-接电话-扮小猪.png","../造型素材/03-头顶小猪.png","../造型素材/04-藏光标.png","../造型素材/08-轻碰鼻尖.png","../造型素材/11-偷光标和拖鞋来电.png","../造型素材/12-表情和缓冲.png"];
+const poses=[
+ ['偷瞄',0,505,3,476,773,1],['憋笑',0,33,3,450,773,1],
+ ['抢走',1,170,3,443,775,1.02],['没偷',3,177,2,808,1252,.89],
+ ['抠鼻',0,1042,3,438,773,1],['喂？',1,699,3,526,775,1],
+ ['瞪你',0,1530,3,450,773,1],['碰鼻',4,1540,2,420,768,1.16],['贴脸',2,0,0,1254,1254,1.85]];
+const cards=poses.length
+poses.push(
+  ['小猪',4,66,2,420,768,1.16],['抬手',4,556,2,420,768,1.16],['嘴角',4,1048,2,420,768,1.16],
+  ['拖鞋',5,34,508,304,558,1],['看看',5,396,508,304,558,1],['嘟嘴',5,756,508,304,558,1],['接听',5,1124,508,304,558,1],
+  ['抬腿',5,22,0,324,502,1],['落地',5,363,0,324,502,1],['跑走',5,724,0,324,502,1],['藏好',5,1120,38,294,464,.92],
+  ['微笑',6,403,5,300,512,1],['眯眼',6,766,5,300,512,1])
+const stage=document.querySelector('.stage'),actor=document.querySelector('#actor'),nav=document.querySelector('nav');
+const tones=[...document.querySelectorAll('.tone')], modes=[...document.querySelectorAll('.mode')];
+let current=2,small=false;
+const playBtn=document.querySelector('#play');
+const acts=[
+ ['谁偷了光标', [[0,520],[20,130],[21,140],[1,280],[2,120],...Array(3).fill([[16,88],[17,90],[18,92],[17,90]]).flat(),[19,200],[3,1760]]],
+ ['拖鞋来电', [[0,340],[12,160],[13,420],[14,130],[5,560],[14,130],[15,170],[14,110],[5,740],[14,130],[15,300],[14,140],[5,460],[14,125],[13,260],[12,180],[6,660]]],
+ ['小猪探头', [[0,430],[9,480],[10,160],[11,120],[7,400],[11,180],[7,290],[11,110],[10,130],[9,230],[8,1990],[20,160],[1,780]]]
+];
+let nextAct=0,playing=false,timer;
+function label(){
+ playBtn.textContent=playing?'■  停下':'▶  '+acts[nextAct][0];
+}
+function stop(){clearTimeout(timer);playing=false;label()}
+function choose(i){
+ stop();show((i+cards)%cards);nextAct=current<4?0:current<7?1:2;label()
+}
+function play(){
+ if(playing){stop();return}
+ const steps=acts[nextAct][1];let k=0;
+ playing=true;label();
+ function step(){
+  if(k===steps.length){nextAct=(nextAct+1)%acts.length;stop();return}
+  const [pose,delay]=steps[k++];show(pose);if(nextAct===2&&pose===8)actor.animate([{transform:"translateY(75%)",opacity:0},{transform:"translateY(0)",opacity:1}],{duration:380,easing:"ease-out"});timer=setTimeout(step,delay)
+ }
+ step()
+}
+playBtn.onclick=play;label();
+
+const images=sheets.map(url=>{const img=new Image();img.src=url;return img});
+function sprite(i,height){
+ const [alt,s,x,y,w,h]=poses[i],box=document.createElement('span'),im=images[s].cloneNode();
+ box.className='sprite';box.style.width=(height*w/h)+'px';box.style.height=height+'px';
+ im.alt=alt;im.draggable=false;
+ im.style.width=[2022,2022,1254,1254,2023,1456,1457][s]*100/w+'%';im.style.left=-x*100/w+'%';im.style.top=-y*100/h+'%';
+ box.append(im);return box
+}
+function pressed(set,index){set.forEach((e,i)=>e.setAttribute('aria-pressed',i===index))}
+function show(i){
+ current=(i+poses.length)%poses.length;pressed([...nav.children],current<cards?current:current<12?7:current<16?5:current<20?2:1);
+ const [,s,,,w,h,f]=poses[current],avail=stage.clientHeight;
+ const base=small?144:Math.min(avail*.88,stage.clientWidth*.93,640);
+ const height=Math.min(base*(s===2&&!small?1.1:f),avail*.98,stage.clientWidth*.92*h/w);
+ actor.classList.toggle('peek',s===2);
+ actor.style.top=s===2?'0px':(base-height)*.44+'px';
+ actor.replaceChildren(sprite(current,height))
+}
+function thumbs(){
+ nav.replaceChildren();poses.slice(0,cards).forEach(([text,s,x,y,w,h,f],i)=>{
+ const b=document.createElement('button');b.className='card';b.onclick=()=>choose(i);
+ let holder=document.createElement('span');holder.className='thumb';holder.setAttribute('aria-hidden','true');
+ b.append(holder,document.createTextNode(text));nav.append(b);
+ const maximum=Math.min(54,b.clientHeight-33);
+ holder.append(sprite(i,Math.min(maximum*f,maximum,(b.clientWidth-5)*h/w)))
+ });show(current)
+}
+actor.onclick=play;
+tones.forEach((b,i)=>b.onclick=()=>{document.body.dataset.tone=i;pressed(tones,i)});
+modes.forEach((b,i)=>b.onclick=()=>{small=i===1;pressed(modes,i);show(current)});
+window.addEventListener('keydown',e=>{if(e.key==='ArrowRight')choose(current+1);if(e.key==='ArrowLeft')choose(current-1);if(e.key==='Escape')stop()});
+window.addEventListener('resize',thumbs);thumbs();
+</script></body></html>
