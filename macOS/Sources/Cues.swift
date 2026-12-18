@@ -40,6 +40,12 @@ final class Cues {
   private let a = synth([(335, 450), (324, 426), (514, 570), (476, 290)])
   private let b = synth([(470, 610), (620, 760)])
   private let c = synth([(288, 92)])
+  private let d = synth([(412, 660), (642, 408), (508, 299)])
+  func whimper() { d?.play() }
+  func soothe() {
+    d?.stop()
+    chirp()
+  }
   func call() { a?.play() }
   func chirp() { b?.play() }
   func bounce() { c?.play() }

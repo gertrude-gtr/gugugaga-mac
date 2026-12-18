@@ -7,10 +7,17 @@ enum Pose: Int, CaseIterable {
   case reach, bend, pull, stretch, mantle, turn, swing, kick, sitting, surprised
   case pigLook, pigChin, pigCheek
   case dash1, dash2, dash3, stash, slipper, inspect, speak, answer
-  case lid, smirk, squint, pout, hand, lip, brace, knees
+  case lid, smirk, pout, hand, lip, brace, knees
   case calm, blink, crouch, asleep
+  case plop, sock, unsure, misty, sob, wail, rub, peekEye
+  case rubHigh, wipe, relief, reachFoot, shoeOn, pushUp, bow, looseShoe
+  case caught, cheeks, cover, spy, tongue
+  case dangle, airborne, impact, twitch, inhale, achoo, sniff
 }
 enum Gag: String, CaseIterable {
+  case tumble = "摔个屁股墩"
+  case peekaboo = "躲猫猫"
+  case sneeze = "忍不住的喷嚏"
   case steal = "偷走光标"
   case phone = "拖鞋来电"
   case pig = "小猪贴脸"
@@ -20,6 +27,9 @@ enum Gag: String, CaseIterable {
   case nose = "抠鼻子"
   var duration: Double {
     switch self {
+    case .tumble: return 6.18
+    case .peekaboo: return 4.1
+    case .sneeze: return 3.75
     case .steal: return 5.3
     case .phone: return 4.8
     case .pig: return 5.65
@@ -77,10 +87,15 @@ struct Climb {
       && p.x > bounds.minX + h * 0.35 && p.x < bounds.maxX - h * 0.35
   }
 }
-struct Look {
+struct Shoe: Equatable {
+  var center: CGPoint
+  var height, angle: CGFloat
+}
+struct Look: Equatable {
   var pose: Pose
   var x, y, size: CGFloat
   var flip = false
+  var shoe: Shoe?
 }
 
 final class Pet {
@@ -103,6 +118,10 @@ final class Pet {
   private var lastTrip = -60.0, lastPig = -60.0, lastPayback = -90.0
   private var touches = 0
   private var shake: CGFloat = 0
+  private var fallHeight: CGFloat = 0
+  private var comfortAt: Double?
+  private var leftShoe = false
+  var needsComfort: Bool { mode == .act(.tumble) && comfortAt == nil && t < 4.12 }
   init(bounds: CGRect, size: CGFloat, memory: Personality = Personality()) {
     self.bounds = bounds
     self.h = size
@@ -113,6 +132,12 @@ final class Pet {
   private func enter(_ value: Mode) {
     mode = value
     t = 0
+    comfortAt = nil
+    if value == .act(.tumble) {
+      leftShoe = point.x > bounds.midX
+      touches = 0
+      lastTap = -10
+    }
     if value == .walk { walkSpeed = 0 }
     if value == .idle { timer = .random(in: 4...9) }
     if value == .sit { timer = .random(in: 8...18) }
@@ -186,6 +211,13 @@ final class Pet {
     enter(.walk)
   }
   func perform(_ gag: Gag) {
+    if gag == .tumble {
+      if point.y <= bounds.minY + h * 0.45 {
+        point.y = min(bounds.maxY - h, bounds.minY + 1.45 * h)
+      }
+      drop()
+      return
+    }
     route = nil
     point.y = bounds.minY
     point.x = safeX(point.x)
@@ -194,6 +226,15 @@ final class Pet {
     enter(.act(gag))
   }
   func touch(head: Bool) {
+    if mode == .act(.tumble) {
+      if needsComfort {
+        comfortAt = max(0.32, t)
+        memory.bond = min(1, memory.bond + 0.09)
+        memory.grudge = max(0, memory.grudge - 0.24)
+      }
+      return
+    }
+    if mode == .fall { return }
     if mode == .act(.pig) {
       reset(bounds)
       return
@@ -229,6 +270,7 @@ final class Pet {
     point = next
   }
   func drop(horizontal speed: CGFloat = 0) {
+    fallHeight = max(0, point.y - bounds.minY)
     if mode == .carried && shake > h * 6 {
       memory.grudge = min(1, memory.grudge + 0.47)
       memory.mischief = 1
@@ -247,7 +289,8 @@ final class Pet {
     } else if autoClimb, clock - lastTrip > 40, let plan = bestRoute(ledges) {
       climb(plan)
     } else if Double.random(in: 0...1) < memory.mischief * 0.58 {
-      let choices: [Gag] = [.phone, .steal, .prank, .nose] + (clock - lastPig > 120 ? [.pig] : [])
+      let choices: [Gag] =
+        [.phone, .steal, .prank, .nose, .sneeze, .peekaboo] + (clock - lastPig > 120 ? [.pig] : [])
       perform(choices.randomElement()!)
       memory.mischief = 0.15
     } else {
@@ -317,7 +360,7 @@ final class Pet {
       point.x = safeX(point.x + drift * dt)
       if point.y <= bounds.minY {
         point.y = bounds.minY
-        enter(.land)
+        enter(fallHeight >= h * 0.45 ? .act(.tumble) : .land)
       }
     case .land: if t > 0.76 { enter(.idle) }
     case .sleep: if t > timer { enter(.idle) }
@@ -326,8 +369,11 @@ final class Pet {
         // Integrate the part of this tick that actually overlaps the running beat.
         let progress = dashProgress(t) - dashProgress(t - dt)
         point.x = safeX(point.x + sign * h * 1.52 * progress)
+      } else if gag == .tumble {
+        let advance = scoot(tumbleTime) - scoot(tumbleTime - dt)
+        point.x = safeX(point.x + (leftShoe ? -1 : 1) * h * advance)
       }
-      if t >= gag.duration { enter(.idle) }
+      if (gag == .tumble ? tumbleTime : t) >= gag.duration { enter(.idle) }
     }
   }
 
@@ -394,7 +440,9 @@ final class Pet {
         ])
       a.flip = route?.side == 1
     case .fall:
-      a.pose = t < 0.09 || (point.y - bounds.minY) < h * 0.15 ? .brace : .surprised
+      a.pose =
+        fallHeight < h * 0.45
+        ? .brace : sequence(t, [(0, .surprised), (0.09, .dangle), (0.21, .airborne)])
     case .land:
       a.pose = sequence(
         t,
@@ -403,19 +451,40 @@ final class Pet {
           (0.51, .calm), (0.60, .glance),
         ])
     case .carried:
-      a.pose = cycle(t * 1.75, [.surprised, .brace, .surprised, .surprised])
+      a.pose = cycle(t * 1.75, [.surprised, .dangle, .surprised, .surprised])
       a.y += h * 0.018 * sin(t * 11)
     case .sleep:
       let settling = min(t, timer - t)
       a.pose = sequence(settling, [(0, .lid), (0.16, .blink), (0.29, .knees), (0.4, .asleep)])
     case .act(let g):
       switch g {
+      case .tumble:
+        tumbleLook(&a)
+      case .peekaboo:
+        a.pose = sequence(
+          t,
+          [
+            (0, .glance), (0.32, .smirk), (0.48, .cheeks), (0.72, .cover), (1.42, .spy),
+            (1.78, .cover), (2.22, .spy), (2.41, .cover), (2.62, .tongue),
+            (3.32, .cheeks), (3.49, .grin), (3.88, .smirk),
+          ])
+        a.y += h * 0.105 * arc((t - 2.59) / 0.42)
+      case .sneeze:
+        a.pose = sequence(
+          t,
+          [
+            (0, .calm), (0.31, .twitch), (0.59, .inhale), (0.93, .twitch),
+            (1.13, .calm), (1.48, .twitch), (1.66, .inhale), (2.03, .achoo),
+            (2.33, .sniff), (2.73, .twitch), (2.89, .achoo), (3.05, .sniff),
+            (3.39, .glance), (3.64, .lid),
+          ])
+        a.y += h * (0.062 * arc((t - 1.85) / 0.35) + 0.035 * arc((t - 2.78) / 0.23))
       case .steal:
         if t < 1.18 {
           a.pose = sequence(
             t,
             [
-              (0, .glance), (0.48, .calm), (0.61, .smirk), (0.78, .squint), (0.9, .grin),
+              (0, .glance), (0.48, .calm), (0.61, .smirk), (0.83, .grin),
               (1.09, .thief),
             ])
           a.flip = sign > 0 && a.pose == .thief
@@ -476,11 +545,16 @@ final class Pet {
         a.pose = sequence(min(t, g.duration - t), [(0, .calm), (0.05, .pout), (0.22, .glare)])
         if t > 0.22 && t < 1.22 { a.y += h * 0.038 * abs(sin((t - 0.22) * 3 * Double.pi)) }
       case .happy:
-        a.pose = sequence(min(t, g.duration - t), [(0, .smirk), (0.09, .squint), (0.19, .grin)])
+        a.pose = sequence(min(t, g.duration - t), [(0, .smirk), (0.19, .grin)])
         a.y += h * 0.065 * max(0, sin(t * 9)) * max(0, 1 - t)
       case .nose:
         a.pose = sequence(
-          min(t, g.duration - t), [(0, .calm), (0.18, .hand), (0.33, .lip), (0.45, .nose)])
+          t,
+          [
+            (0, .calm), (0.18, .hand), (0.33, .lip), (0.5, .nose),
+            (1.6, .caught), (2.12, .nose), (2.57, .caught), (3.11, .lip), (3.27, .hand),
+            (3.42, .calm),
+          ])
       }
     }
     // Keep the hips planted on the sill and soles level during changes in silhouette.
@@ -497,7 +571,12 @@ final class Pet {
     case .kick:
       a.size *= 1.01
       a.y -= h * 0.018
-    case .surprised: a.size *= 0.93
+    case .airborne: a.size *= 0.91
+    case .impact: a.size *= 0.81
+    case .plop, .sock, .unsure, .misty, .sob, .wail, .rub, .peekEye: a.size *= 0.862
+    case .rubHigh, .wipe, .relief, .reachFoot, .shoeOn: a.size *= 0.87
+    case .pushUp: a.size *= 0.91
+    case .bow: a.size *= 0.975
     case .knees: a.size *= 0.934
     case .crouch, .asleep, .hiding: a.size *= 0.89
     case .speak: a.x += h * 0.018
@@ -506,5 +585,56 @@ final class Pet {
     default: break
     }
     return a
+  }
+
+  private func arc(_ time: Double) -> Double {
+    let u = min(1, max(0, time))
+    return 4 * u * (1 - u)
+  }
+
+  // A tap cuts the crying short. The airborne slipper keeps its original clock.
+  private var tumbleTime: Double {
+    guard let start = comfortAt, t >= start else { return t }
+    return 4.12 + (t - start)
+  }
+
+  // Two little seated hops take her within reach of the stationary slipper.
+  private func scoot(_ beat: Double) -> Double {
+    0.145 * (ease((beat - 4.45) / 0.20) + ease((beat - 4.70) / 0.20))
+  }
+
+  private func tumbleLook(_ a: inout Look) {
+    let beat = tumbleTime
+    a.flip = leftShoe
+    a.pose = sequence(
+      beat,
+      [
+        (0, .impact), (0.09, .plop), (0.44, .sock), (0.90, .unsure), (1.25, .misty),
+        (1.62, .sob), (1.82, .wail), (2.14, .sob), (2.29, .wail), (2.58, .sob),
+        (2.73, .rub), (2.88, .rubHigh), (3.07, .rub), (3.26, .rubHigh), (3.44, .rub),
+        (3.62, .peekEye), (4.12, .wipe), (4.43, .relief), (4.86, .reachFoot),
+        (5.23, .shoeOn), (5.51, .pushUp), (5.67, .bow), (5.86, .grin), (6.06, .smirk),
+      ])
+    a.y += h * (0.048 * arc((beat - 0.06) / 0.26) + 0.025 * arc((beat - 5.70) / 0.29))
+    a.y += h * 0.033 * (arc((beat - 4.45) / 0.2) + arc((beat - 4.70) / 0.2))
+    if beat > 1.55 && beat < 2.73 {
+      a.x += h * 0.009 * sin(beat * 35)
+    }
+    guard t >= 0.09 && beat < 5.23 else { return }
+    let side: CGFloat = leftShoe ? -1 : 1
+    let elapsed = t - 0.09
+    let spin = min(1, elapsed / 0.56)
+    let bounce = arc((elapsed - 0.56) / 0.24)
+    let reach = ease((beat - 4.9) / 0.33)
+    let slide = min(1, elapsed / 0.92)
+    let outward = 0.23 + 0.37 * slide * (2 - slide) - scoot(beat)
+    let x = outward + (0.17 - outward) * reach
+    let height =
+      0.43 * arc(spin) + 0.09 * bounce + 0.022 * arc((elapsed - 0.80) / 0.12)
+      + 0.047 * arc(reach)
+    a.shoe = Shoe(
+      center: CGPoint(x: point.x + side * x * h, y: point.y + h * (0.066 + height)),
+      height: h * 0.131,
+      angle: side * (-2 * .pi * spin + 0.39 * bounce - 0.32 * arc(reach)))
   }
 }

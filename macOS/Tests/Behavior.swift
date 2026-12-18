@@ -32,7 +32,73 @@ import Foundation
       let run = collect(.steal)
       assert(run.contains(.dash2) && run.contains(.stash) && run.contains(.hiding))
       assert(abs(abs(old - demo.point.x) - demo.h * 1.52) < 0.01)
-      assert(collect(.nose) == [.calm, .hand, .lip, .nose, .lip, .hand, .calm])
+      assert(
+        collect(.nose) == [.calm, .hand, .lip, .nose, .caught, .nose, .caught, .lip, .hand, .calm])
+      assert(collect(.sneeze).filter { $0 == .achoo }.count == 2)
+      assert(collect(.peekaboo).filter { $0 == .spy }.count == 2)
+      for height: CGFloat in [108, 144, 192] {
+        for x in [frame.minX, frame.maxX] {
+          let child = Pet(bounds: frame, size: height)
+          child.carry(to: CGPoint(x: x, y: frame.minY + height * 0.2), on: frame)
+          child.drop()
+          while child.mode == .fall { child.tick(dt) }
+          assert(child.mode == .land && child.look.shoe == nil)
+          child.carry(to: CGPoint(x: x, y: frame.minY + 2 * height), on: frame)
+          child.drop(horizontal: x == frame.minX ? -350 : 350)
+          var seen = Set<Pose>()
+          var peak = 0.0
+          var parkedShoe: CGPoint?
+          for _ in 0..<Int(hz * 8) where child.mode != .idle {
+            let a = child.look
+            seen.insert(a.pose)
+            if let shoe = a.shoe {
+              assert(a.flip == (x == frame.maxX))
+              assert(
+                shoe.center.x > frame.minX + shoe.height && shoe.center.x < frame.maxX - shoe.height
+              )
+              assert(shoe.center.y - shoe.height / 2 >= frame.minY)
+              peak = max(peak, shoe.center.y - frame.minY)
+              if (1.1...4.89).contains(child.t) {
+                if let parkedShoe {
+                  assert(abs(parkedShoe.x - shoe.center.x) < 0.001)
+                  assert(abs(parkedShoe.y - shoe.center.y) < 0.001)
+                } else {
+                  parkedShoe = shoe.center
+                }
+              }
+            }
+            if a.pose == .shoeOn { assert(a.shoe == nil) }
+            child.tick(dt)
+          }
+          assert(
+            seen.isSuperset(of: [
+              .dangle, .airborne, .impact, .plop, .sock, .unsure, .misty, .sob, .wail, .rub,
+              .rubHigh, .peekEye, .wipe, .relief, .reachFoot, .shoeOn, .pushUp, .bow, .grin,
+            ]))
+          assert(
+            parkedShoe != nil && peak > height * 0.48 && child.mode == .idle
+              && child.look.shoe == nil)
+          for tap in [0.14, 1.93, 3.86] {
+            child.perform(.tumble)
+            while child.mode == .fall || child.t < tap { child.tick(dt) }
+            let bond = child.memory.bond
+            let shoe = child.look.shoe
+            child.touch(head: true)
+            child.touch(head: true)
+            assert(child.look.shoe == shoe && abs(child.memory.bond - bond - 0.09) < 0.0001)
+            for _ in 0..<Int(hz * 2.55) where child.mode != .idle {
+              assert(child.look.pose != .wail)
+              child.tick(dt)
+            }
+            assert(child.mode == .idle && child.look.shoe == nil)
+          }
+          child.perform(.tumble)
+          for _ in 0..<Int(hz * 1.1) { child.tick(dt) }
+          assert(child.look.shoe != nil)
+          child.carry(to: CGPoint(x: x, y: frame.midY), on: frame)
+          assert(child.look.shoe == nil)
+        }
+      }
       let target = demo.bestRoute([window])!
       demo.point.x = frame.maxX - 105
       demo.walk(to: 280)
@@ -67,12 +133,14 @@ import Foundation
     pet.updateWindows([])
     assert(pet.mode == .fall)
     advance(130)
+    assert(pet.needsComfort)
+    advance(330)
     assert(pet.mode == .idle && pet.point.y == frame.minY)
     pet.perch(path, at: window.box.midX)
     assert(pet.point.x == window.box.midX)
     pet.touch(head: true)
     assert(pet.mode == .fall)
-    advance(130)
+    advance(460)
     for _ in 0..<3 {
       pet.touch(head: false)
       advance(15)
@@ -91,7 +159,7 @@ import Foundation
     pet.carry(to: CGPoint(x: -1290, y: 560), on: other)
     assert(pet.mode == .carried && pet.point.y == 560)
     pet.drop(horizontal: 340)
-    advance(152)
+    advance(460)
     assert(pet.point.y == other.minY && pet.point.x > -1290)
     pet.perform(.pig)
     advance(180)

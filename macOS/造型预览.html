@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>咕咕嘎嘎 · 小小恶作剧</title>
+<title>咕咕嘎嘎 · 桌宠放映室</title>
 <style>
 *{box-sizing:border-box}body{margin:0;--ink:#273d51;--muted:#4b667a;--glass:#ffffffaa;--line:#fff9;--focus:#24618d;color:var(--ink);background:#c2dff5;font:15px/1.4 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
 main{background:radial-gradient(ellipse 80% 80% at 90% 10%,#e6f3ff,transparent),radial-gradient(ellipse 80% 50% at 12% 92%,#fce6e4,transparent),linear-gradient(155deg,#96c5e8,#cbe1f7 65%,#adc9e3);height:100dvh;min-height:460px;display:flex;flex-direction:column;overflow:hidden}
@@ -12,18 +12,14 @@ body[data-tone="2"] main{background:radial-gradient(ellipse 70% 90% at 20% 90%,#
 button{border:none;border-radius:16px;color:inherit;cursor:pointer;font:inherit;padding:0;background:none;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 header,.title,.options,.tones,.modes,nav,footer,.card{display:flex;align-items:center}
 header{justify-content:space-between;padding:clamp(18px,3.8vw,46px);padding-bottom:0}
-.title{gap:11px;font-weight:720;font-size:24px;letter-spacing:.025em}.nose{width:38px;height:28px;border-radius:53% 53% 45% 45% / 61% 61% 42% 42%;background:linear-gradient(175deg,#ffc6c4,#ff97a6);box-shadow:inset 0 -2px 3px #de658870,inset 0 2px 4px #fff7;display:flex;align-items:center;justify-content:center;gap:6px;transform:rotate(-10deg)}.nose:before,.nose:after{content:'';width:5px;height:9px;border-radius:100%;background:#a54557}
+.title{gap:11px;font-weight:720;font-size:24px;letter-spacing:.025em}
 .options{gap:15px}.tones,.modes,nav{padding:5px;gap:5px;border:1px solid var(--line);border-radius:40px;background:var(--glass);box-shadow:0 6px 26px #25344b09}.tones{padding:8px 11px;gap:10px}.tone{width:25px;height:25px;border-radius:50%;box-shadow:inset 0 0 0 1px #353b4910}.tone[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}.mode{color:var(--muted);font-weight:540;font-size:13px;padding:7px 15px;white-space:nowrap}.mode[aria-pressed=true]{color:var(--glass-on,#fff);background:var(--ink)}[data-tone="2"] .mode{--glass-on:#243045}
 .stage{flex:1;min-height:0;display:flex;justify-content:center;align-items:center;position:relative;margin:12px 0}
-#actor{position:relative;display:flex;align-items:end;justify-content:center;user-select:none;max-width:100%}
-.sprite{display:block;position:relative;overflow:hidden;pointer-events:none;flex:none}.sprite img{position:absolute;max-width:none;height:auto;user-select:none}
-#actor:before{content:'';background:radial-gradient(ellipse,#2a243c48,transparent 68%);position:absolute;width:105%;height:9%;bottom:-4%;pointer-events:none}
-#actor.peek:before{display:none}#actor.peek{border-radius:0 0 9% 9%;overflow:hidden;border-bottom:2px solid #ffffff73}
 footer{flex-direction:column;padding:0 10px clamp(16px,3.8vh,42px);gap:15px}
 nav{padding:9px;gap:5px;border-radius:27px;max-width:100%}
 .card{flex-direction:column;justify-content:space-around;position:relative;width:clamp(54px,8vw,86px);height:clamp(72px,12vh,100px);font-size:13px;gap:5px;padding:7px 3px;color:var(--muted);border-radius:19px}
 .card[aria-pressed=true]{background:#fff;color:#213b55;box-shadow:0 3px 12px #142f5215}.card:hover{background:#fff5}.card[aria-pressed=true]:hover{background:#fff}
-.card:last-child{margin-left:10px}.card:last-child:before{content:"";position:absolute;left:-8px;width:1px;height:65%;background:#8593a450}
+
 .thumb{flex:1;display:grid;align-items:end;justify-content:center}
 
 .hint{display:flex;align-items:center;justify-content:center;gap:16px;font-size:13px;color:var(--muted)}
@@ -35,6 +31,13 @@ nav{padding:9px;gap:5px;border-radius:27px;max-width:100%}
 
 @media(max-width:630px){header{flex-wrap:wrap;gap:14px}.title{font-size:19px}.nose{width:30px;height:23px}.tones{padding:7px 9px;gap:9px}.tone{height:18px;width:18px}.mode{font-size:12px;padding:4px 10px}.options{gap:7px}.title{gap:7px}.card{width:calc((100vw - 57px)/9);font-size:11px;gap:4px;height:68px;border-radius:12px;padding:6px 0}.card:last-child{margin-left:5px}.card:last-child:before{left:-4px}nav{padding:5px;gap:2px;border-radius:16px}footer{gap:9px}}
 @media(max-width:440px){header{justify-content:center;flex-direction:column}.options{gap:14px}}
+#actor{position:relative;max-width:100%;display:grid;place-items:center;cursor:pointer;border-radius:24px}
+canvas{display:block;max-width:100%;pointer-events:none}
+.card{width:clamp(62px,8vw,92px)}.card canvas{margin:auto;max-height:60px}
+.card[aria-pressed=true]{box-shadow:inset 0 0 0 1px #7088ae35, 0 3px 12px #142f5215}
+nav{max-width:100%;border-radius:24px}#play{min-width:102px;font-variant-numeric:tabular-nums}
+@media(max-width:720px){nav{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:4px;border-radius:18px}.card,.card:last-child{width:clamp(49px,16vw,75px);height:62px;padding:4px 0;margin:0;gap:1px;font-size:11px}.card:last-child:before{display:none}.card canvas{height:36px;width:44px}.hint{font-size:11px;gap:9px}footer{padding-bottom:13px;gap:10px}header{padding-top:15px}.stage{margin:5px 0}}
+@media(max-height:600px){header{padding-top:10px}footer{gap:7px;padding-bottom:8px}.stage{margin:4px 0}}
 </style>
 </head>
 <body><main>
@@ -45,81 +48,224 @@ nav{padding:9px;gap:5px;border-radius:27px;max-width:100%}
 <div class="tones" aria-label="背景"><button class="tone" style="background:#a4d4fa" aria-pressed="true" aria-label="晴空"></button><button class="tone" style="background:#ffdfce" aria-pressed="false" aria-label="奶杏"></button><button class="tone" style="background:#283453" aria-pressed="false" aria-label="夜色"></button></div>
 </div>
 </header>
-<div class="stage"><button id="actor" aria-label="点击播放小小恶作剧"></button></div>
-<footer><nav aria-label="姿势"></nav><div class="hint"><button id="play"></button><span>点她也能演，点小图看单张</span></div></footer>
+<div class="stage"><button id="actor" aria-label="点一下表演，哭的时候点一下哄她"><canvas></canvas></button></div>
+<footer><nav aria-label="选一段表演"></nav><div class="hint"><button id="play">播放</button><span aria-live="polite"></span></div></footer>
 </main>
 <script>
-const sheets=["../造型素材/01-坏笑-斜眼-抠鼻子-瞪眼.png","../造型素材/02-抢光标-接电话-扮小猪.png","../造型素材/03-头顶小猪.png","../造型素材/04-藏光标.png","../造型素材/08-轻碰鼻尖.png","../造型素材/11-偷光标和拖鞋来电.png","../造型素材/12-表情和缓冲.png"];
-const poses=[
- ['偷瞄',0,505,3,476,773,1],['憋笑',0,33,3,450,773,1],
- ['抢走',1,170,3,443,775,1.02],['没偷',3,177,2,808,1252,.89],
- ['抠鼻',0,1042,3,438,773,1],['喂？',1,699,3,526,775,1],
- ['瞪你',0,1530,3,450,773,1],['碰鼻',4,1540,2,420,768,1.16],['贴脸',2,0,0,1254,1254,1.85]];
-const cards=poses.length
-poses.push(
-  ['小猪',4,66,2,420,768,1.16],['抬手',4,556,2,420,768,1.16],['嘴角',4,1048,2,420,768,1.16],
-  ['拖鞋',5,34,508,304,558,1],['看看',5,396,508,304,558,1],['嘟嘴',5,756,508,304,558,1],['接听',5,1124,508,304,558,1],
-  ['抬腿',5,22,0,324,502,1],['落地',5,363,0,324,502,1],['跑走',5,724,0,324,502,1],['藏好',5,1120,38,294,464,.92],
-  ['微笑',6,403,5,300,512,1],['眯眼',6,766,5,300,512,1])
-const stage=document.querySelector('.stage'),actor=document.querySelector('#actor'),nav=document.querySelector('nav');
-const tones=[...document.querySelectorAll('.tone')], modes=[...document.querySelectorAll('.mode')];
-let current=2,small=false;
-const playBtn=document.querySelector('#play');
-const acts=[
- ['谁偷了光标', [[0,520],[20,130],[21,140],[1,280],[2,120],...Array(3).fill([[16,88],[17,90],[18,92],[17,90]]).flat(),[19,200],[3,1760]]],
- ['拖鞋来电', [[0,340],[12,160],[13,420],[14,130],[5,560],[14,130],[15,170],[14,110],[5,740],[14,130],[15,300],[14,140],[5,460],[14,125],[13,260],[12,180],[6,660]]],
- ['小猪探头', [[0,430],[9,480],[10,160],[11,120],[7,400],[11,180],[7,290],[11,110],[10,130],[9,230],[8,1990],[20,160],[1,780]]]
-];
-let nextAct=0,playing=false,timer;
-function label(){
- playBtn.textContent=playing?'■  停下':'▶  '+acts[nextAct][0];
+const sheets = {
+  "7":"../造型素材/07-待机-眨眼-落地-打盹.png",
+  "12":"../造型素材/12-表情和缓冲.png",
+  "2": "../造型素材/02-抢光标-接电话-扮小猪.png",
+  "3": "../造型素材/03-头顶小猪.png",
+  "4": "../造型素材/04-藏光标.png",
+  "8": "../造型素材/08-轻碰鼻尖.png",
+  "11": "../造型素材/11-偷光标和拖鞋来电.png",
+  "14": "../造型素材/14-咕咕的表情.png",
+  "15": "../造型素材/15-摔个屁股墩.png",
+  "16": "../造型素材/16-捡鞋与起身.png",
+  "17": "../造型素材/17-鬼脸和躲猫猫.png",
+  "18": "../造型素材/18-失重和喷嚏.png"
 }
-function stop(){clearTimeout(timer);playing=false;label()}
-function choose(i){
- stop();show((i+cards)%cards);nextAct=current<4?0:current<7?1:2;label()
+const tiles = {
+  brace:[12,741,544,342,514], knees:[12,1119,558,300,501], crouch:[7,1034,69,450,707],
+  thief: [2, 170, 3, 443, 775],
+  phone: [2, 699, 3, 526, 775],
+  peek: [3, 0, 0, 1254, 1254],
+  hiding: [4, 177, 2, 808, 1252],
+  pigLook: [8, 66, 2, 420, 768],
+  pigChin: [8, 556, 2, 420, 768],
+  pigCheek: [8, 1048, 2, 420, 768],
+  pig: [8, 1540, 2, 420, 768],
+  dash1: [11, 22, 0, 324, 502],
+  dash2: [11, 363, 0, 324, 502],
+  dash3: [11, 724, 0, 324, 502],
+  stash: [11, 1120, 38, 294, 464],
+  slipper: [11, 34, 508, 304, 558],
+  inspect: [11, 396, 508, 304, 558],
+  speak: [11, 756, 508, 304, 558],
+  answer: [11, 1124, 508, 304, 558],
+  calm: [14, 60, 6, 272, 496],
+  lid: [14, 444, 6, 272, 496],
+  blink: [14, 828, 6, 272, 496],
+  glance: [14, 1212, 6, 272, 496],
+  smirk: [14, 60, 519, 272, 496],
+  grin: [14, 444, 519, 272, 496],
+  pout: [14, 828, 519, 272, 496],
+  glare: [14, 1212, 519, 272, 496],
+  plop: [15, 10, 6, 368, 496],
+  sock: [15, 394, 6, 368, 496],
+  unsure: [15, 778, 6, 368, 496],
+  misty: [15, 1162, 6, 368, 496],
+  sob: [15, 10, 519, 368, 496],
+  wail: [15, 394, 519, 368, 496],
+  rub: [15, 778, 519, 368, 496],
+  peekEye: [15, 1162, 519, 368, 496],
+  rubHigh: [16, 15, 24, 364, 480],
+  wipe: [16, 399, 24, 364, 480],
+  relief: [16, 783, 24, 364, 480],
+  reachFoot: [16, 1167, 24, 364, 480],
+  shoeOn: [16, 10, 529, 368, 486],
+  pushUp: [16, 394, 543, 362, 470],
+  bow: [16, 815, 509, 288, 497],
+  looseShoe: [16, 1157, 642, 337, 293],
+  hand: [17, 62, 9, 272, 496],
+  lip: [17, 446, 9, 272, 496],
+  nose: [17, 828, 9, 272, 496],
+  caught: [17, 1208, 9, 272, 496],
+  cheeks: [17, 62, 522, 272, 496],
+  cover: [17, 444, 522, 272, 496],
+  spy: [17, 824, 522, 272, 496],
+  tongue: [17, 1167, 522, 360, 496],
+  surprised: [18, 54, 8, 300, 496],
+  dangle: [18, 399, 6, 362, 496],
+  airborne: [18, 794, 9, 330, 443],
+  impact: [18, 1176, 80, 342, 414],
+  twitch: [18, 61, 516, 280, 502],
+  inhale: [18, 427, 516, 300, 502],
+  achoo: [18, 817, 516, 280, 502],
+  sniff: [18, 1197, 516, 280, 502],
 }
-function play(){
- if(playing){stop();return}
- const steps=acts[nextAct][1];let k=0;
- playing=true;label();
- function step(){
-  if(k===steps.length){nextAct=(nextAct+1)%acts.length;stop();return}
-  const [pose,delay]=steps[k++];show(pose);if(nextAct===2&&pose===8)actor.animate([{transform:"translateY(75%)",opacity:0},{transform:"translateY(0)",opacity:1}],{duration:380,easing:"ease-out"});timer=setTimeout(step,delay)
- }
- step()
+const acts = [
+  ['掉鞋', 'peekEye', 6738, [[0,'surprised'], [92,'dangle'], [217,'airborne'], [558,'impact'], [650,'plop'], [1000,'sock'], [1467,'unsure'], [1817,'misty'], [2183,'sob'], [2383,'wail'], [2700,'sob'], [2850,'wail'], [3142,'sob'], [3292,'rub'], [3442,'rubHigh'], [3633,'rub'], [3825,'rubHigh'], [4000,'rub'], [4183,'peekEye'], [4683,'wipe'], [4992,'relief'], [5425,'reachFoot'], [5792,'shoeOn'], [6075,'pushUp'], [6233,'bow'], [6425,'grin'], [6625,'smirk']]],
+  ['躲猫猫', 'tongue', 4100, [[0,'glance'], [325,'smirk'], [483,'cheeks'], [725,'cover'], [1425,'spy'], [1783,'cover'], [2225,'spy'], [2417,'cover'], [2625,'tongue'], [3325,'cheeks'], [3492,'grin'], [3883,'smirk']]],
+  ['喷嚏', 'twitch', 3750, [[0,'calm'], [317,'twitch'], [592,'inhale'], [933,'twitch'], [1133,'calm'], [1483,'twitch'], [1667,'inhale'], [2033,'achoo'], [2333,'sniff'], [2733,'twitch'], [2892,'achoo'], [3058,'sniff'], [3392,'glance'], [3642,'lid']]],
+  ['抓包', 'caught', 3600, [[0,'calm'], [183,'hand'], [333,'lip'], [500,'nose'], [1608,'caught'], [2125,'nose'], [2575,'caught'], [3117,'lip'], [3275,'hand'], [3425,'calm']]],
+  ['憋笑', 'grin', 1800, [[0,'smirk'], [192,'grin'], [1617,'smirk']]],
+  ['瞪你', 'glare', 3400, [[0,'calm'], [58,'pout'], [225,'glare'], [3183,'pout'], [3358,'calm']]],
+  ['碰瓷', 'surprised', 3100, [[0,'calm'], [117,'brace'], [217,'surprised'], [400,'brace'], [492,'knees'], [575,'crouch'], [1942,'knees'], [2125,'pout'], [2283,'glare'], [2967,'pout']]],
+  ['抢光标', 'thief', 5300, [[0,'glance'], [483,'calm'], [617,'smirk'], [833,'grin'], [1092,'thief'], [1183,'dash1'], [1333,'dash2'], [1450,'dash3'], [1542,'dash2'], [1617,'dash1'], [1683,'dash2'], [1758,'dash3'], [1825,'dash2'], [1892,'dash1'], [1967,'dash2'], [2058,'dash3'], [2175,'dash2'], [2325,'stash'], [2517,'hiding'], [5042,'knees'], [5175,'glance']]],
+  ['来电', 'phone', 4800, [[0,'glance'], [383,'slipper'], [542,'inspect'], [975,'speak'], [1108,'phone'], [1558,'speak'], [1692,'answer'], [1842,'speak'], [1942,'phone'], [2842,'speak'], [2942,'answer'], [3217,'speak'], [3375,'phone'], [3967,'speak'], [4083,'inspect'], [4333,'slipper'], [4517,'pout']]],
+  ['贴脸', 'pig', 5650, [[0,'glance'], [342,'lid'], [425,'pigLook'], [917,'pigChin'], [1075,'pigCheek'], [1192,'pig'], [1592,'pigCheek'], [1775,'pig'], [2067,'pigCheek'], [2175,'pigChin'], [2308,'pigLook'], [2558,'peek'], [5442,'smirk']]],
+]
+const $=q=>document.querySelector(q)
+const nav=$('nav'), stage=$('.stage'), actor=$('#actor'), screenCanvas=$('#actor canvas')
+const play=$('#play'), hint=$('.hint span')
+const images={}, tones=[...document.querySelectorAll('.tone')], modes=[...document.querySelectorAll('.mode')]
+let ready=false, small=false, selected=0, raf=0, started=null, soothed=null, elapsed=0
+const clamp=x=>Math.min(1, Math.max(0,x))
+function ease(x){const p=clamp(x);return p*p*(3-2*p)}
+function arc(x){const p=clamp(x);return 4*p*(1-p)}
+function tile(ctx,key,x,y,size,angle=0){
+  const [sheet,sx,sy,w,h]=tiles[key], width=size*w/h
+  ctx.save()
+  ctx.translate(x,y-size/2)
+  ctx.rotate(angle)
+  ctx.drawImage(images[sheet],sx,sy,w,h,-width/2,-size/2,width,size)
+  ctx.restore()
 }
-playBtn.onclick=play;label();
-
-const images=sheets.map(url=>{const img=new Image();img.src=url;return img});
-function sprite(i,height){
- const [alt,s,x,y,w,h]=poses[i],box=document.createElement('span'),im=images[s].cloneNode();
- box.className='sprite';box.style.width=(height*w/h)+'px';box.style.height=height+'px';
- im.alt=alt;im.draggable=false;
- im.style.width=[2022,2022,1254,1254,2023,1456,1457][s]*100/w+'%';im.style.left=-x*100/w+'%';im.style.top=-y*100/h+'%';
- box.append(im);return box
+function canvasContext(canvas,w,h){
+  const dpr=Math.min(2,window.devicePixelRatio||1)
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+    canvas.style.width=w+'px';canvas.style.height=h+'px'
+  }
+  const ctx=canvas.getContext('2d')
+  ctx.setTransform(dpr,0,0,dpr,0,0)
+  ctx.clearRect(0,0,w,h)
+  ctx.imageSmoothingQuality='high'
+  return ctx
 }
-function pressed(set,index){set.forEach((e,i)=>e.setAttribute('aria-pressed',i===index))}
-function show(i){
- current=(i+poses.length)%poses.length;pressed([...nav.children],current<cards?current:current<12?7:current<16?5:current<20?2:1);
- const [,s,,,w,h,f]=poses[current],avail=stage.clientHeight;
- const base=small?144:Math.min(avail*.88,stage.clientWidth*.93,640);
- const height=Math.min(base*(s===2&&!small?1.1:f),avail*.98,stage.clientWidth*.92*h/w);
- actor.classList.toggle('peek',s===2);
- actor.style.top=s===2?'0px':(base-height)*.44+'px';
- actor.replaceChildren(sprite(current,height))
+function draw(){
+  if(!ready) return
+  const [,poster,,frames]=acts[selected]
+  const t=elapsed/1000, live=started!==null
+  const beat=soothed===null?elapsed:4683+elapsed-soothed
+  let pose=poster
+  if(live) for(const [at,name] of frames) {if(at>beat)break;pose=name}
+  const w=Math.floor(Math.min(stage.clientWidth,stage.clientHeight*1.45))
+  const h=Math.floor(stage.clientHeight), ctx=canvasContext(screenCanvas,w,h)
+  const base=Math.min(small?144:560,h*.814,w*.84)
+  const floor=(h+base)/2
+  let factor=1,x=w/2,y=floor
+  let shoe=null
+  if(selected===0){
+    const b=live?(beat-558)/1000:3.75
+    if(b<0) y-=base*.159*(1-Math.pow(t/.558,2))
+    else if(b<5.305) factor=.862
+    if(b>=4.12&&b<5.51)factor=.87
+    const hops=.145*(ease((b-4.45)/.2)+ease((b-4.7)/.2))
+    x+=base*(hops-.145)
+    y-=base*(.048*arc((b-.06)/.26)+.033*(arc((b-4.45)/.2)+arc((b-4.7)/.2))+.025*arc((b-5.7)/.29))
+    if(b>1.55&&b<2.73)x+=base*.009*Math.sin(b*35)
+    if(b>=.09&&b<5.23){
+      const e=live?t-.648:3.66, spin=clamp(e/.56),roll=clamp(e/.92),bounce=arc((e-.56)/.24)
+      const reach=ease((b-4.9)/.33),out=.23+.37*roll*(2-roll)-hops
+      const dx=out+(.17-out)*reach
+      const dy=.43*arc(spin)+.09*bounce+.022*arc((e-.8)/.12)+.047*arc(reach)
+      shoe=[w/2+base*(hops-.145+dx), floor-base*dy,base*.131, Math.PI*2*spin-.39*bounce+.32*arc(reach)]
+    }
+  }
+  if(live&&selected===1)y-=base*.105*arc((t-2.59)/.42)
+  if(live&&selected===2)y-=base*(.062*arc((t-1.85)/.35)+.035*arc((t-2.78)/.23))
+  if(live&&selected===4)y-=base*.065*Math.max(0,Math.sin(t*9))*clamp(1-t)
+  if(live&&selected===5)y-=base*.038*Math.abs(Math.sin((t-.22)*3*Math.PI))*Number(t>.22&&t<1.22)
+  if(live&&selected===6)y-=base*.097*arc((t-.11)/.38)
+  if(live&&selected===7)x+=base*(.19-.38*ease((t-1.18)/1.14))
+  if(selected===9&&pose.startsWith('pig'))factor=1.15
+  factor=({impact:.81,airborne:.91,pushUp:.91,bow:.975,hiding:.89,knees:.934,crouch:.89})[pose]||factor
+  if(pose==='peek'){
+    const dim=Math.min(h*.98,w*.98,base*1.94)
+    tile(ctx,pose,x,h+dim*(1-ease((t-2.55)/.49)+ease((t-4.98)/.46)),dim)
+  }else{
+    ctx.save()
+    ctx.translate(x,floor)
+    ctx.scale(base*.34,base*.046)
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,1)
+    shadow.addColorStop(0,'#2a1f3540');shadow.addColorStop(1,'#2a1f3500')
+    ctx.fillStyle=shadow;ctx.fillRect(-1,-1,2,2);ctx.restore()
+    tile(ctx,pose,x,y,base*factor)
+    if(shoe)tile(ctx,'looseShoe',...shoe)
+  }
 }
-function thumbs(){
- nav.replaceChildren();poses.slice(0,cards).forEach(([text,s,x,y,w,h,f],i)=>{
- const b=document.createElement('button');b.className='card';b.onclick=()=>choose(i);
- let holder=document.createElement('span');holder.className='thumb';holder.setAttribute('aria-hidden','true');
- b.append(holder,document.createTextNode(text));nav.append(b);
- const maximum=Math.min(54,b.clientHeight-33);
- holder.append(sprite(i,Math.min(maximum*f,maximum,(b.clientWidth-5)*h/w)))
- });show(current)
+function pressed(set,i){set.forEach((b,k)=>b.setAttribute('aria-pressed',k===i))}
+function labels(){
+  const live=started!==null
+  play.textContent=live?'■  停下':'▶  '+acts[selected][0]
+  hint.textContent=selected===0?(soothed!==null?'哄好啦！自己把鞋穿上':'哭的时候，点一下哄哄她'):'点她重播，选小图换动作'
 }
-actor.onclick=play;
-tones.forEach((b,i)=>b.onclick=()=>{document.body.dataset.tone=i;pressed(tones,i)});
-modes.forEach((b,i)=>b.onclick=()=>{small=i===1;pressed(modes,i);show(current)});
-window.addEventListener('keydown',e=>{if(e.key==='ArrowRight')choose(current+1);if(e.key==='ArrowLeft')choose(current-1);if(e.key==='Escape')stop()});
-window.addEventListener('resize',thumbs);thumbs();
+function stop(){
+  cancelAnimationFrame(raf);started=null;soothed=null;elapsed=0;labels();draw()
+}
+function frame(now){
+  elapsed=Math.max(0,now-started)
+  if((soothed===null?elapsed:4683+elapsed-soothed)>=acts[selected][2]){stop();return}
+  draw();raf=requestAnimationFrame(frame)
+}
+function start(i){
+  if(!ready)return
+  selected=i;pressed([...nav.children],i)
+  cancelAnimationFrame(raf);elapsed=0;soothed=null;started=performance.now()
+  labels();frame(started)
+}
+actor.onclick=()=>{
+  if(selected===0&&started!==null){
+    if(soothed===null&&elapsed>=650&&elapsed<4683){soothed=elapsed;labels();draw()}
+    return
+  }
+  start(selected)
+}
+play.onclick=()=>started===null?start(selected):stop()
+tones.forEach((b,i)=>b.onclick=()=>{document.body.dataset.tone=i;pressed(tones,i)})
+modes.forEach((b,i)=>b.onclick=()=>{small=i===1;pressed(modes,i);draw()})
+window.addEventListener('keydown',e=>{
+  if(e.key==='Escape')stop()
+  if(e.key==='ArrowRight') start((selected+1)%acts.length)
+  if(e.key==='ArrowLeft') start((selected+acts.length-1)%acts.length)
+})
+window.addEventListener('resize',draw)
+play.disabled=true;hint.textContent='正在准备表演…'
+Promise.all(Object.entries(sheets).map(([id,url])=>new Promise((resolve,reject)=>{
+  const im=images[id]=new Image()
+  im.onload=resolve
+  im.onerror=reject
+  im.src=url
+}))).then(()=>{
+  for(const [i,[name,key]] of acts.entries()){
+    const b=document.createElement('button'),c=document.createElement('canvas')
+    b.className='card';b.onclick=()=>start(i)
+    tile(canvasContext(c,48,58),key,24,58,57)
+    b.append(c,document.createTextNode(name));nav.append(b)
+  }
+  ready=true;play.disabled=false;pressed([...nav.children],0);labels();draw()
+}).catch(()=>{hint.textContent='无法加载造型素材，请检查图片是否齐全。'})
 </script></body></html>

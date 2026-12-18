@@ -7,10 +7,10 @@ import AppKit
   static func main() throws {
     let width = 960
     let height = 600
-    let frame = CGRect(x: 0, y: 0, width: width, height: height)
     let atlas = Atlas(URL(fileURLWithPath: "../造型素材", isDirectory: true))
-    let pet = Pet(bounds: frame, size: 171)
-    pet.point.x = 88
+    let area = CGRect(x: 0, y: 68, width: width, height: height - 68)
+    let pet = Pet(bounds: area, size: 293)
+    pet.point.x = 425
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
     let input = AVAssetWriterInput(
@@ -37,13 +37,13 @@ import AppKit
         blue: CGFloat(hex & 255) / 255, alpha: a)
     }
     let sky = CGGradient(
-      colorsSpace: space, colors: [c(0x93bfe7), c(0xd8ebfa), c(0xffe3dc)] as CFArray,
+      colorsSpace: space, colors: [c(0xa5c7ea), c(0xd8ebfa), c(0xffdfd0)] as CFArray,
       locations: [0, 0.64, 1])!
     func ease(_ f: Double) -> Double {
       let p = max(0, min(1, f))
       return p * p * (3 - 2 * p)
     }
-    for i in 0..<1392 {
+    for i in 0..<1464 {
       while !input.isReadyForMoreMediaData {
         if let err = writer.error { throw err }
         Thread.sleep(forTimeInterval: 0.003)
@@ -62,21 +62,17 @@ import AppKit
           sky, start: CGPoint(x: 260, y: 600), end: CGPoint(x: 460, y: 0),
           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         let t = Double(i) / 60
-        let f = ease((t - 3.8) / 1.35)
-        let box = CGRect(
-          x: 317 + 90 * f, y: 89 + 74 * f - 440 * ease((t - 5.8) / 0.45), width: 413, height: 207)
+        let box = CGRect(x: 190, y: 87 - 340 * ease((t - 1.0) / 0.46), width: 616, height: 217)
         let window = Ledge(id: 1, box: box)
-        if i == 24 { pet.climb(pet.bestRoute([window])!) }
-        if i == 348 { pet.updateWindows([]) } else if i < 348 { pet.updateWindows([window]) }
-        if i == 438 { pet.perform(.steal) }
-        if i == 756 { pet.perform(.pig) }
-        if i == 1098 { pet.perform(.phone) }
+        if i == 0 { pet.perch(Climb(ledge: window, side: -1), at: 425) }
+        if i == 60 { pet.updateWindows([]) }
+        if i == 462 { pet.perform(.nose) }
+        if i == 684 { pet.perform(.peekaboo) }
+        if i == 936 { pet.perform(.sneeze) }
+        if i == 1170 { pet.perform(.tumble) }
+        if i == 1300 { pet.touch(head: true) }
         pet.tick(1.0 / 60)
         let a = pet.look
-        let sprite = atlas[a.pose]
-        let rect = CGRect(
-          x: a.x - a.size * sprite.aspect / 2, y: a.y, width: a.size * sprite.aspect, height: a.size
-        )
         func dot(_ p: CGPoint, _ radius: CGFloat, _ color: CGColor) {
           ctx.setFillColor(color)
           ctx.fillEllipse(
@@ -99,31 +95,32 @@ import AppKit
           ctx.draw(
             atlas.snout, in: CGRect(x: center.x - 35, y: center.y - 22, width: 70, height: 45))
         }
-        if a.pose != .peek && pet.point.y < 55 {
+        if a.pose != .peek && pet.point.y < area.minY + 55 {
           ctx.saveGState()
-          ctx.translateBy(x: a.x, y: 3)
+          ctx.translateBy(x: a.x, y: area.minY + 5)
           ctx.scaleBy(x: 1, y: 0.15)
           let shadow = CGGradient(
             colorsSpace: space, colors: [c(0x57435b, 0.2), c(0x57435b, 0)] as CFArray,
             locations: [0, 1])!
           ctx.drawRadialGradient(
-            shadow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 72, options: []
+            shadow, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 105,
+            options: []
           )
           ctx.restoreGState()
         }
-        ctx.saveGState()
-        if a.flip {
-          ctx.translateBy(x: 2 * a.x, y: 0)
-          ctx.scaleBy(x: -1, y: 1)
-        }
-        ctx.interpolationQuality = .high
-        ctx.draw(sprite.bitmap, in: rect)
-        ctx.restoreGState()
-        if t > 6.45 && t < 8.37 {
-          let k = ease((t - 6.45) / 1.6)
-          let end = ease((t - 8.05) / 0.45)
+        atlas.paint(a, in: ctx)
+        if t > 20.6 && t < 22.4 {
+          let k = ease((t - 20.6) / 0.97) - ease((t - 21.83) / 0.57)
           ctx.saveGState()
-          ctx.translateBy(x: 835 - 266 * k - 80 * end, y: 373 - 215 * k - 85 * end)
+          ctx.translateBy(x: 1000 - 482 * k, y: 437 - 145 * k)
+          let tap = (t - Double(1300) / 60) / 0.33
+          if tap >= 0 && tap < 1 {
+            ctx.setStrokeColor(c(0xffffff, 1 - tap))
+            ctx.setLineWidth(3.5)
+            let radius = 12 + tap * 38
+            ctx.strokeEllipse(
+              in: CGRect(x: -radius, y: -radius, width: 2 * radius, height: 2 * radius))
+          }
           let arrow = CGMutablePath()
           arrow.addLines(between: [
             CGPoint(x: 0, y: 0), CGPoint(x: 0, y: -34), CGPoint(x: 8, y: -26),

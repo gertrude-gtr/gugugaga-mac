@@ -62,20 +62,14 @@ final class Atlas {
         sprites[pose] = Sprite(image, CGRect(x: x, y: y, width: w, height: h))
       }
     }
-    load(
-      1,
-      [
-        (.grin, 33, 3, 450, 773), (.glance, 505, 3, 476, 773), (.nose, 1042, 3, 438, 773),
-        (.glare, 1530, 3, 450, 773),
-      ])
     load(2, [(.thief, 170, 3, 443, 775), (.phone, 699, 3, 526, 775)])
     load(3, [(.peek, 0, 0, 1254, 1254)])
     load(4, [(.hiding, 177, 2, 808, 1252)])
-    load(6, [(.sitting, 994, 1, 421, 759), (.surprised, 1450, 1, 548, 718)])
+    load(6, [(.sitting, 994, 1, 421, 759)])
     load(
       7,
       [
-        (.calm, 43, 4, 450, 772), (.blink, 546, 4, 450, 772), (.crouch, 1034, 69, 450, 707),
+        (.crouch, 1034, 69, 450, 707),
         (.asleep, 1513, 48, 484, 730),
       ])
 
@@ -111,13 +105,47 @@ final class Atlas {
         (.slipper, 34, 508, 304, 558), (.inspect, 396, 508, 304, 558),
         (.speak, 756, 508, 304, 558), (.answer, 1124, 508, 304, 558),
       ])
+    load(12, [(.brace, 741, 544, 342, 514), (.knees, 1119, 558, 300, 501)])
+    // Register the soles together. Keep all the face poses at the same scale.
     load(
-      12,
+      14,
       [
-        (.lid, 42, 5, 300, 512), (.smirk, 403, 5, 300, 512), (.squint, 766, 5, 300, 512),
-        (.pout, 1126, 5, 300, 512),
-        (.hand, 42, 544, 300, 514), (.lip, 405, 544, 300, 514),
-        (.brace, 741, 544, 342, 514), (.knees, 1119, 558, 300, 501),
+        (.calm, 60, 6, 272, 496), (.lid, 444, 6, 272, 496), (.blink, 828, 6, 272, 496),
+        (.glance, 1212, 6, 272, 496),
+        (.smirk, 60, 519, 272, 496), (.grin, 444, 519, 272, 496), (.pout, 828, 519, 272, 496),
+        (.glare, 1212, 519, 272, 496),
+      ])
+    load(
+      15,
+      [
+        (.plop, 10, 6, 368, 496), (.sock, 394, 6, 368, 496), (.unsure, 778, 6, 368, 496),
+        (.misty, 1162, 6, 368, 496),
+        (.sob, 10, 519, 368, 496), (.wail, 394, 519, 368, 496), (.rub, 778, 519, 368, 496),
+        (.peekEye, 1162, 519, 368, 496),
+      ])
+    load(
+      16,
+      [
+        (.rubHigh, 15, 24, 364, 480), (.wipe, 399, 24, 364, 480), (.relief, 783, 24, 364, 480),
+        (.reachFoot, 1167, 24, 364, 480),
+        (.shoeOn, 10, 529, 368, 486), (.pushUp, 394, 543, 362, 470), (.bow, 815, 509, 288, 497),
+        (.looseShoe, 1157, 642, 337, 293),
+      ])
+    load(
+      17,
+      [
+        (.hand, 62, 9, 272, 496), (.lip, 446, 9, 272, 496), (.nose, 828, 9, 272, 496),
+        (.caught, 1208, 9, 272, 496),
+        (.cheeks, 62, 522, 272, 496), (.cover, 444, 522, 272, 496), (.spy, 824, 522, 272, 496),
+        (.tongue, 1167, 522, 360, 496),
+      ])
+    load(
+      18,
+      [
+        (.surprised, 54, 8, 300, 496), (.dangle, 399, 6, 362, 496), (.airborne, 794, 9, 330, 443),
+        (.impact, 1176, 80, 342, 414),
+        (.twitch, 61, 516, 280, 502), (.inhale, 427, 516, 300, 502), (.achoo, 817, 516, 280, 502),
+        (.sniff, 1197, 516, 280, 502),
       ])
     assert(sprites.count == Pose.allCases.count)
   }
@@ -134,10 +162,7 @@ final class PetView: NSView {
   var drag: ((CGPoint) -> Void)?
   var up: ((CGPoint) -> Void)?
   var context: (() -> NSMenu)?
-  private(set) var pose: Pose = .calm
-  private(set) var flip = false
-  private var yShift: CGFloat = 0
-  private var lastHeight: CGFloat = 0
+  private var look: Look?
   override var isOpaque: Bool { false }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) { down?(NSEvent.mouseLocation) }
@@ -148,44 +173,90 @@ final class PetView: NSView {
     NSMenu.popUpContextMenu(menu, with: event, for: self)
   }
   func containsScreenPoint(_ p: CGPoint) -> Bool {
-    guard let w = window, w.frame.contains(p), lastHeight > 0 else { return false }
-    return atlas[pose].contains(
-      x: (p.x - w.frame.minX) / w.frame.width,
-      y: (p.y - w.frame.minY - yShift) / lastHeight, mirrored: flip)
+    guard let window, let look, window.frame.contains(p) else { return false }
+    let body = atlas.bodyRect(look)
+    if atlas[look.pose].contains(
+      x: (p.x - body.minX) / body.width, y: (p.y - body.minY) / body.height,
+      mirrored: look.flip)
+    {
+      return true
+    }
+    guard let shoe = look.shoe else { return false }
+    let delta = CGPoint(x: p.x - shoe.center.x, y: p.y - shoe.center.y)
+      .applying(CGAffineTransform(rotationAngle: -shoe.angle))
+    let sprite = atlas[.looseShoe]
+    return sprite.contains(
+      x: 0.5 + delta.x / (shoe.height * sprite.aspect),
+      y: 0.5 + delta.y / shoe.height, mirrored: look.flip)
   }
-  func paint(_ look: Look, floor: CGFloat) {
-    let sprite = atlas[look.pose]
-    let height = look.size.rounded()
-    let width = (height * sprite.aspect).rounded()
-    let y = look.y.rounded()
-    let shift = min(0, y - floor)
-    let rect = CGRect(
-      x: (look.x - width / 2).rounded(), y: y - shift, width: width, height: max(1, height + shift))
-    let dirty = pose != look.pose || flip != look.flip || shift != yShift || height != lastHeight
-    pose = look.pose
-    flip = look.flip
-    yShift = shift
-    lastHeight = height
-    if let window, window.frame != rect {
-      if window.frame.size == rect.size {
-        window.setFrameOrigin(rect.origin)
+  func paint(_ next: Look, floor: CGFloat) {
+    guard let window else { return }
+    var adjusted = next
+    adjusted.x = next.x.rounded()
+    adjusted.y = next.y.rounded()
+    if look == adjusted && window.frame.minY >= floor { return }
+    let body = atlas.bodyRect(adjusted)
+    var frame = body
+    if let shoe = adjusted.shoe {
+      // Include the spinning corners but leave transparent pixels click-through.
+      let r = ceil(hypot(atlas[.looseShoe].aspect, 1) * shoe.height / 2)
+      frame = frame.union(
+        CGRect(x: shoe.center.x - r, y: shoe.center.y - r, width: 2 * r, height: 2 * r))
+    }
+    frame = frame.integral
+    let bottom = max(floor, frame.minY)
+    frame = CGRect(
+      x: frame.minX, y: bottom, width: frame.width, height: max(1, frame.maxY - bottom))
+    let repaint =
+      look?.pose != adjusted.pose || look?.flip != adjusted.flip || look?.size != adjusted.size
+      || look?.shoe != nil || adjusted.shoe != nil || frame.size != window.frame.size
+      || body.minY < floor
+    look = adjusted
+    if window.frame != frame {
+      if window.frame.size == frame.size {
+        window.setFrameOrigin(frame.origin)
       } else {
-        window.setFrame(rect, display: false)
+        window.setFrame(frame, display: false)
       }
     }
-    if dirty { needsDisplay = true }
+    if repaint { needsDisplay = true }
   }
   override func draw(_ dirtyRect: NSRect) {
-    guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+    guard let ctx = NSGraphicsContext.current?.cgContext, let window, let look else { return }
     ctx.clear(bounds)
     ctx.saveGState()
-    if flip {
-      ctx.translateBy(x: bounds.width, y: 0)
-      ctx.scaleBy(x: -1, y: 1)
-    }
-    ctx.interpolationQuality = .high
-    ctx.draw(
-      atlas[pose].bitmap, in: CGRect(x: 0, y: yShift, width: bounds.width, height: lastHeight))
+    ctx.translateBy(x: -window.frame.minX, y: -window.frame.minY)
+    atlas.paint(look, in: ctx)
     ctx.restoreGState()
+  }
+}
+
+extension Atlas {
+  func bodyRect(_ look: Look) -> CGRect {
+    let width = look.size * self[look.pose].aspect
+    return CGRect(x: look.x - width / 2, y: look.y, width: width, height: look.size)
+  }
+  // Desktop and video rendering share the same coordinates and rotation pivot.
+  func paint(_ look: Look, in ctx: CGContext) {
+    func layer(_ key: Pose, _ rect: CGRect, angle: CGFloat = 0) {
+      ctx.saveGState()
+      ctx.interpolationQuality = .high
+      ctx.translateBy(x: rect.midX, y: rect.midY)
+      ctx.rotate(by: angle)
+      if look.flip { ctx.scaleBy(x: -1, y: 1) }
+      ctx.draw(
+        self[key].bitmap,
+        in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
+      ctx.restoreGState()
+    }
+    layer(look.pose, bodyRect(look))
+    if let shoe = look.shoe {
+      let w = shoe.height * self[.looseShoe].aspect
+      layer(
+        .looseShoe,
+        CGRect(
+          x: shoe.center.x - w / 2, y: shoe.center.y - shoe.height / 2, width: w,
+          height: shoe.height), angle: shoe.angle)
+    }
   }
 }

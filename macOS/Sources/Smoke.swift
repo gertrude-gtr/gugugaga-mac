@@ -27,11 +27,21 @@ extension Companion {
         afterUpdate { [self] in
           refresh()
           guard pet.mode == .fall else { fail("Expected fall, got \(pet.mode)") }
-          for _ in 0..<150 {
+          var testedShoe = false
+          for _ in 0..<640 where pet.mode != .idle {
             pet.tick(1.0 / 60)
             draw()
+            if !testedShoe, pet.t > 1.4, let shoe = pet.look.shoe {
+              guard view.containsScreenPoint(shoe.center) else { fail("Shoe does not register") }
+              let gap = CGPoint(x: (pet.point.x + 3 * shoe.center.x) / 4, y: shoe.center.y)
+              guard !view.containsScreenPoint(gap) else { fail("Gap swallows clicks") }
+              press(shoe.center)
+              release(shoe.center)
+              guard pet.look.pose == .wipe else { fail("Shoe click does not comfort") }
+              testedShoe = true
+            }
           }
-          guard pet.mode == .idle else { fail("Not on ground") }
+          guard testedShoe && pet.mode == .idle else { fail("Not on ground") }
           guard view.containsScreenPoint(CGPoint(x: panel.frame.midX, y: panel.frame.midY)) else {
             fail("Centre not clickable")
           }
@@ -39,13 +49,13 @@ extension Companion {
           else { fail("Corner hit") }
           for gag in Gag.allCases {
             pet.perform(gag)
-            while pet.mode == .act(gag) && pet.t < 7 {
+            for _ in 0..<300 where pet.mode != .idle {
               pet.tick(1.0 / 30)
               draw()
             }
             guard pet.mode == .idle else { fail("stuck in \(gag)") }
           }
-          print("PASS · native AppKit, transparent hit test, window climb/follow/drop, 7 gags")
+          print("PASS · AppKit, shoe, click-through, comfort, windows, \(Gag.allCases.count) gags")
           NSApp.terminate(nil)
         }
       }

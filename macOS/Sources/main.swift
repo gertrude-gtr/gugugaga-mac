@@ -172,8 +172,15 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       pet.mouseX = p.x
       pet.nearMouse = hypot(p.x - pet.point.x, p.y - pet.point.y - pet.h * 0.6) < pet.h * 1.35
       let mode = pet.mode
+      let before = pet.t
       pet.tick(dt)
-      if pet.mode != mode { cue() }
+      if pet.mode != mode {
+        cue()
+      } else if !quiet {
+        if pet.needsComfort && before < 1.82 && pet.t >= 1.82 { sound?.whimper() }
+        if mode == .act(.sneeze) && before < 2.03 && pet.t >= 2.03 { sound?.bounce() }
+        if mode == .act(.peekaboo) && before < 2.62 && pet.t >= 2.62 { sound?.chirp() }
+      }
     }
     draw()
   }
@@ -183,7 +190,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     switch pet.mode {
     case .act(.sulk), .act(.phone), .act(.pig): sound?.call()
     case .act(.happy), .act(.steal): sound?.chirp()
-    case .land: sound?.bounce()
+    case .land, .act(.tumble): sound?.bounce()
     default: break
     }
   }
@@ -220,7 +227,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.drop(horizontal: now - lastDrag < 0.09 ? speed * 0.35 : 0)
       }
     } else {
+      let comfort = pet.needsComfort
       pet.touch(head: anchor.y > pet.h * 0.73)
+      if pet.mode == .act(.tumble) {
+        if comfort && !quiet { sound?.soothe() }
+        draw()
+        return
+      }
     }
     cue()
     draw()
@@ -245,7 +258,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func fill(_ m: NSMenu) {
     m.removeAllItems()
-    let info = NSMenuItem(title: "咕咕嘎嘎  ·  " + pet.memory.feeling, action: nil, keyEquivalent: "")
+    let status = pet.needsComfort ? "等你哄哄" : pet.memory.feeling
+    let info = NSMenuItem(title: "咕咕嘎嘎  ·  " + status, action: nil, keyEquivalent: "")
     m.addItem(info)
     m.addItem(.separator())
     m.addItem(
