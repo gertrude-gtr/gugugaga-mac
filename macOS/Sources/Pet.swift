@@ -119,7 +119,7 @@ final class Pet {
   private var touches = 0
   private var shake: CGFloat = 0
   private var fallHeight: CGFloat = 0
-  private var comfortAt: Double?
+  private(set) var comfortAt: Double?
   private var leftShoe = false
   var needsComfort: Bool { mode == .act(.tumble) && comfortAt == nil && t < 4.12 }
   init(bounds: CGRect, size: CGFloat, memory: Personality = Personality()) {

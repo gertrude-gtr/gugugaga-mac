@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 final class MenuCommand: NSMenuItem {
   let actionBlock: () -> Void
@@ -29,6 +30,19 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var pass = false, paused = false, hidden = false, covered = false
   var quiet = true, hideFull = true, started = false
   var sound: Cues?
+  var customVoice: Bool {
+    !testing && prefs.bool(forKey: "personalVoice")
+      && FileManager.default.fileExists(atPath: VoiceClip.personalURL.path)
+  }
+  private func speak(_ line: VoiceLine) {
+    guard !quiet && playing else { return }
+    if sound == nil, let url = Bundle.main.resourceURL {
+      sound = Cues(directory: url.appendingPathComponent("Voice"),
+                   customURL: customVoice ? VoiceClip.personalURL : nil)
+      if customVoice && sound?.hasPersonalVoice != true { prefs.set(false, forKey: "personalVoice") }
+    }
+    sound?.play(line)
+  }
   var screenId: NSNumber? {
     screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
   }
@@ -130,6 +144,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     nextScan = now + scanDelay
   }
   func draw() {
+    if !playing { sound?.stop() }
     if hidden || covered {
       if panel.isVisible { panel.orderOut(nil) }
       return
@@ -175,24 +190,12 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let before = pet.t
       pet.tick(dt)
       if pet.mode != mode {
-        cue()
-      } else if !quiet {
-        if pet.needsComfort && before < 1.82 && pet.t >= 1.82 { sound?.whimper() }
-        if mode == .act(.sneeze) && before < 2.03 && pet.t >= 2.03 { sound?.bounce() }
-        if mode == .act(.peekaboo) && before < 2.62 && pet.t >= 2.62 { sound?.chirp() }
+        sound?.stop()
+      } else if !quiet, let line = pet.voiceLine(since: before) {
+        speak(line)
       }
     }
     draw()
-  }
-  func cue() {
-    guard !quiet && playing else { return }
-    if sound == nil { sound = Cues() }
-    switch pet.mode {
-    case .act(.sulk), .act(.phone), .act(.pig): sound?.call()
-    case .act(.happy), .act(.steal): sound?.chirp()
-    case .land, .act(.tumble): sound?.bounce()
-    default: break
-    }
   }
   func press(_ p: CGPoint) {
     guard playing && !pass else { return }
@@ -210,6 +213,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     speed = (p.x - lastMouse.x) / max(0.01, time - lastDrag)
     lastMouse = p
     lastDrag = time
+    if pet.mode != .carried { sound?.stop() }
     pet.carry(to: CGPoint(x: p.x - anchor.x, y: p.y - anchor.y), on: screen.visibleFrame)
     draw()
   }
@@ -230,16 +234,17 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let comfort = pet.needsComfort
       pet.touch(head: anchor.y > pet.h * 0.73)
       if pet.mode == .act(.tumble) {
-        if comfort && !quiet { sound?.soothe() }
+        if comfort { sound?.stop() }
         draw()
         return
       }
     }
-    cue()
+    sound?.stop()
     draw()
   }
   func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
   func wake() {
+    sound?.stop()
     startMouse = nil
     hidden = false
     paused = false
@@ -255,6 +260,44 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if let plan = pet.bestRoute([ledge]) { pet.climb(plan) }
     nextScan = now + 0.36
     draw()
+  }
+  func usePersonalVoice(_ enabled: Bool) {
+    sound?.stop()
+    sound = nil
+    prefs.set(enabled, forKey: "personalVoice")
+    speak(.hello)
+  }
+  func selectVoiceFile() {
+    sound?.stop()
+    let picker = NSOpenPanel()
+    picker.title = "导入本地音源"
+    picker.prompt = "选取片段"
+    picker.allowedContentTypes = [.wav, .mp3, .mpeg4Audio, .aiff]
+    picker.allowsMultipleSelection = false
+    NSApp.activate(ignoringOtherApps: true)
+    guard picker.runModal() == .OK, let url = picker.url else { return }
+    do {
+      let clip = try VoiceClip(url)
+      if try VoicePicker(clip: clip).choose() { usePersonalVoice(true) }
+    } catch {
+      NSAlert(error: error).runModal()
+    }
+  }
+  func voiceMenu() -> NSMenuItem {
+    let root = NSMenuItem(title: "音源", action: nil, keyEquivalent: "")
+    let menu = NSMenu()
+    menu.addItem(MenuCommand("内置语气", checked: !customVoice) { [unowned self] in
+      usePersonalVoice(false)
+    })
+    if FileManager.default.fileExists(atPath: VoiceClip.personalURL.path) {
+      menu.addItem(MenuCommand("本地录音", checked: customVoice) { [unowned self] in
+        usePersonalVoice(true)
+      })
+    }
+    menu.addItem(.separator())
+    menu.addItem(MenuCommand("导入本地音源…") { [unowned self] in selectVoiceFile() })
+    root.submenu = menu
+    return root
   }
   func fill(_ m: NSMenu) {
     m.removeAllItems()
@@ -283,7 +326,6 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MenuCommand(gag.rawValue) { [unowned self] in
           wake()
           pet.perform(gag)
-          cue()
         })
     }
     play.submenu = gags
@@ -310,11 +352,9 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       MenuCommand("播放音效", checked: !quiet) { [unowned self] in
         quiet.toggle()
         save()
-        if !quiet {
-          sound = Cues()
-          sound?.chirp()
-        }
+        if quiet { sound?.stop() } else { speak(.hello) }
       })
+    m.addItem(voiceMenu())
     m.addItem(
       MenuCommand("全屏时隐藏", checked: hideFull) { [unowned self] in
         hideFull.toggle()
@@ -322,10 +362,14 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         save()
       })
     m.addItem(MenuCommand("鼠标穿透", checked: pass) { [unowned self] in pass.toggle() })
-    m.addItem(MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in paused.toggle() })
+    m.addItem(MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in
+        paused.toggle()
+        if paused { sound?.stop() }
+      })
     m.addItem(
       MenuCommand(hidden ? "显示咕咕嘎嘎" : "暂时隐藏") { [unowned self] in
         hidden.toggle()
+        if hidden { sound?.stop() }
         nextScan = 0
       })
     m.addItem(

@@ -3,12 +3,55 @@ import Foundation
 
 @main struct Behavior {
   static func main() throws {
+    let voices = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+      .appendingPathComponent("Voice")
+    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let custom = temporary.appendingPathComponent("voice.wav")
+    defer { try? FileManager.default.removeItem(at: temporary) }
+    let take = try VoiceClip(voices.appendingPathComponent("upset.wav"))
+    let part = try take.extract(from: 0.3, to: 1.2)
+    try VoiceClip.save(part, to: custom)
+    let imported = try VoiceClip(custom)
+    assert(abs(imported.duration - 0.9) < 0.001)
+    assert(Cues(directory: voices, customURL: custom).hasPersonalVoice)
+    assert(!Cues(directory: voices).hasPersonalVoice)
+    for (start, end) in [(-0.1, 0.6), (1, 0), (0.1, 2), (.nan, 0.3)] {
+      do {
+        _ = try take.extract(from: start, to: end)
+        assertionFailure("Accepted invalid voice range")
+      } catch VoiceClip.ClipError.range {}
+    }
+    print("PASS · local clip, duration, invalid ranges and built-in voice fallback")
     let frame = CGRect(x: 0, y: 34, width: 1200, height: 760)
     let window = Ledge(id: 32, box: CGRect(x: 260, y: 118, width: 580, height: 336))
     // Verify that each intermediate remains visible even at the lower idle tick rate.
     for hz in [30.0, 60.0] {
       let demo = Pet(bounds: frame, size: 144)
       let dt = 1 / hz
+      func lines(_ gag: Gag, comfort: Double? = nil) -> [VoiceLine] {
+        let child = Pet(bounds: frame, size: 144)
+        child.perform(gag)
+        var heard: [VoiceLine] = []
+        for _ in 0..<600 where child.mode != .idle {
+          if let comfort, child.needsComfort, child.t >= comfort { child.touch(head: true) }
+          let mode = child.mode
+          let previous = child.t
+          child.tick(dt)
+          if child.mode == mode, let line = child.voiceLine(since: previous) {
+            heard.append(line)
+            if gag == .phone { assert(child.t >= 0.94 && child.t < 1.1) }
+            if gag == .pig { assert(child.look.pose == .peek) }
+          }
+        }
+        return heard
+      }
+      for gag in Gag.allCases { assert(lines(gag).count == 1) }
+      assert(lines(.tumble) == [.upset])
+      assert(lines(.tumble, comfort: 0.15) == [.relieved])
+      assert(lines(.tumble, comfort: 1.6) == [.upset, .relieved])
+      assert(lines(.phone) == [.question])
+      assert(lines(.sulk) == [.grumpy])
+      print("PASS · 10 timed voice cues and early/late comfort at \(Int(hz)) Hz")
       func collect(_ gag: Gag) -> [Pose] {
         demo.perform(gag)
         var out = [Pose]()

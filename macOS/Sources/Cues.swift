@@ -1,52 +1,67 @@
-import AppKit
+import AVFAudio
+import Foundation
 
-// Small, locally synthesised chirps. No recordings, speech recognition or network access.
-final class Cues {
-  private static func synth(_ pairs: [(Double, Double)]) -> NSSound? {
-    let rate = 22050
-    var pcm = Data()
-    for (lo, hi) in pairs {
-      var phase = 0.0
-      let count = Int(Double(rate) * 0.144)
-      for i in 0..<count {
-        let t = Double(i) / Double(count)
-        phase += 2 * Double.pi * (lo + t * (hi - lo) + 14 * sin(t * Double.pi)) / Double(rate)
-        let sample = sin(phase) + sin(phase * 2) * 0.23 + sin(phase * 3) * 0.08
-        var amp = Int16(5200 * sample * pow(sin(t * Double.pi), 1.6)).littleEndian
-        withUnsafeBytes(of: &amp) { pcm.append(contentsOf: $0) }
+// Every take says the same four syllables, 咕咕嘎嘎.
+enum VoiceLine: String, CaseIterable {
+  case hello, happy, question, grumpy, cheeky, surprised, upset, relieved
+}
+
+extension Pet {
+  // Use the action clock so pausing or interrupting an action also cancels pending speech.
+  func voiceLine(since previous: Double) -> VoiceLine? {
+    guard case .act(let gag) = mode else { return nil }
+    let when: Double
+    let line: VoiceLine
+    switch gag {
+    case .happy: (when, line) = (0.16, .happy)
+    case .sulk: (when, line) = (0.21, .grumpy)
+    case .phone: (when, line) = (0.94, .question)
+    case .pig: (when, line) = (2.82, .hello)
+    case .steal: (when, line) = (2.51, .cheeky)
+    case .peekaboo: (when, line) = (2.59, .cheeky)
+    case .sneeze: (when, line) = (2.00, .surprised)
+    case .nose: (when, line) = (1.60, .question)
+    case .prank: (when, line) = (2.09, .grumpy)
+    case .tumble:
+      if let comfortAt {
+        (when, line) = (comfortAt + 0.29, .relieved)
+      } else {
+        (when, line) = (1.28, .upset)
       }
-      pcm.append(Data(repeating: 0, count: 1040))
     }
-    var wav = Data()
-    func name(_ s: String) { wav.append(contentsOf: s.utf8) }
-    func num(_ n: Int, _ bytes: Int = 4) {
-      for i in 0..<bytes { wav.append(UInt8(truncatingIfNeeded: n >> (i * 8))) }
+    return previous < when && t >= when ? line : nil
+  }
+}
+
+final class Cues {
+  private var players = [VoiceLine: AVAudioPlayer]()
+  private var current: AVAudioPlayer?
+  private let personal: AVAudioPlayer?
+  var hasPersonalVoice: Bool { personal != nil }
+
+  init(directory: URL, customURL: URL? = nil) {
+    personal = customURL.flatMap { try? AVAudioPlayer(contentsOf: $0) }
+    if personal != nil { return }
+    for line in VoiceLine.allCases {
+      let url = directory.appendingPathComponent(line.rawValue + ".wav")
+      if let player = try? AVAudioPlayer(contentsOf: url) {
+        players[line] = player
+      } else {
+        NSLog("Cannot load voice %@", url.lastPathComponent)
+      }
     }
-    name("RIFF")
-    num(pcm.count + 36)
-    name("WAVEfmt ")
-    num(16)
-    num(1, 2)
-    num(1, 2)
-    num(rate)
-    num(rate * 2)
-    num(2, 2)
-    num(16, 2)
-    name("data")
-    num(pcm.count)
-    wav.append(pcm)
-    return NSSound(data: wav)
   }
-  private let a = synth([(335, 450), (324, 426), (514, 570), (476, 290)])
-  private let b = synth([(470, 610), (620, 760)])
-  private let c = synth([(288, 92)])
-  private let d = synth([(412, 660), (642, 408), (508, 299)])
-  func whimper() { d?.play() }
-  func soothe() {
-    d?.stop()
-    chirp()
+
+  func play(_ line: VoiceLine) {
+    stop()
+    guard let player = personal ?? players[line] else { return }
+    player.currentTime = 0
+    player.play()
+    current = player
   }
-  func call() { a?.play() }
-  func chirp() { b?.play() }
-  func bounce() { c?.play() }
+
+  func stop() {
+    current?.stop()
+    current = nil
+  }
 }
