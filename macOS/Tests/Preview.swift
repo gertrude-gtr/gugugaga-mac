@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import CoreText
 
 // A synthetic desktop, driven by the same motion and pose logic as the app.
 // It never records display contents.
@@ -7,15 +8,16 @@ import AppKit
   static func main() throws {
     let width = 960
     let height = 600
-    let penguin = CommandLine.arguments.contains("--penguin")
+    let pranks = CommandLine.arguments.contains("--pranks")
+    let penguin = !pranks && CommandLine.arguments.contains("--penguin")
     let kind: PetKind = penguin ? .penguin : .baby
-    let atlas = Atlas(
+    var atlas = Atlas(
       URL(fileURLWithPath: penguin ? "Penguin" : "../造型素材", isDirectory: true),
       pixelHeight: penguin ? 384 : nil, kind: kind)
-    let mischief = !penguin && CommandLine.arguments.contains("--mischief")
-    let floor = mischief ? 118 : 68
+    let mischief = !pranks && !penguin && CommandLine.arguments.contains("--mischief")
+    let floor = pranks ? 99 : (mischief ? 118 : 68)
     let area = CGRect(x: 0, y: floor, width: width, height: height - floor)
-    let pet = Pet(bounds: area, size: penguin ? 247 : (mischief ? 306 : 293), kind: kind)
+    var pet = Pet(bounds: area, size: penguin ? 247 : (mischief ? 306 : 293), kind: kind)
     pet.point.x = mischief ? 247 : 425
     if mischief { pet.memory.mischief = 0.82 }
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
@@ -38,7 +40,7 @@ import AppKit
     guard writer.startWriting() else { throw writer.error! }
     writer.startSession(atSourceTime: .zero)
     let space = CGColorSpaceCreateDeviceRGB()
-    func c(_ hex: Int, _ a: CGFloat = 1) -> CGColor {
+    nonisolated func c(_ hex: Int, _ a: CGFloat = 1) -> CGColor {
       CGColor(
         red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
         blue: CGFloat(hex & 255) / 255, alpha: a)
@@ -50,8 +52,10 @@ import AppKit
       let p = max(0, min(1, f))
       return p * p * (3 - 2 * p)
     }
-    let tapFrame = penguin ? 519 : (mischief ? 235 : 1300)
-    for i in 0..<(penguin ? 1590 : (mischief ? 438 : 1464)) {
+    var lastHit = CGPoint.zero
+    var tapFrame = penguin ? 519 : (mischief ? 235 : 1300)
+    let length = pranks ? 960 : (penguin ? 1590 : (mischief ? 438 : 1464))
+    for i in 0..<length {
       while !input.isReadyForMoreMediaData {
         if let err = writer.error { throw err }
         Thread.sleep(forTimeInterval: 0.003)
@@ -72,7 +76,57 @@ import AppKit
         let t = Double(i) / 60
         var box = CGRect.zero
         let pointer: CGPoint
-        if penguin {
+        if pranks {
+          if i == 0 {
+            pet = Pet(bounds: area, size: 232)
+            pet.point.x = 350
+            pet.playPrank(.rocket)
+            tapFrame = -100
+          } else if i == 270 {
+            atlas = Atlas(URL(fileURLWithPath: "Penguin"), pixelHeight: 384, kind: .penguin)
+            pet = Pet(bounds: area, size: 270, kind: .penguin)
+            pet.point.x = area.midX
+            pet.playPrank(.pointers)
+          } else if i == 600 {
+            let pack = try PetPackage(contentsOf: URL(fileURLWithPath: "../skills/pet-forge/examples/pip/Pip.pet"))
+            atlas = Atlas(package: pack, pixelHeight: 384)
+            pet = Pet(bounds: area, size: 275, kind: .imported(pack.manifest))
+            pet.point.x = area.midX
+            pet.playPrank(.twins, hidingPlace: 1)
+          }
+          // Pick targets from the live scene and use the same mask as the desktop.
+          if let id = [404: 2, 437: 0, 468: 1, 501: 3, 798: 0][i] {
+            let a = pet.look
+            lastHit = a.props.first { $0.target == id }!.center
+            precondition(atlas.target(in: a, at: lastHit) == id)
+            pet.touch(head: false, target: id)
+            tapFrame = i
+          } else if i == 861 {
+            lastHit = CGPoint(x: pet.look.x, y: pet.look.y + 0.46 * pet.h)
+            pet.touch(head: false)
+            tapFrame = i
+          }
+          pointer = lastHit
+          let chapter = i < 270 ? 0 : (i < 600 ? 1 : 2)
+          let top = [0xfdf0d5, 0xe4f3ff, 0xe3f6e4][chapter]
+          let bottom = [0xffcead, 0xcbd8ff, 0xffebba][chapter]
+          let wash = CGGradient(colorsSpace: space, colors: [c(top), c(bottom)] as CFArray, locations: [0, 1])!
+          ctx.drawLinearGradient(wash, start: CGPoint(x:0, y:600), end: .zero, options: [])
+          func label(_ text: String, at y: CGFloat, size: CGFloat, weight: NSFont.Weight) {
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [
+              .font: NSFont.systemFont(ofSize: size, weight: weight),
+              .foregroundColor: NSColor(cgColor: c(0x3a3036))!
+            ]))
+            ctx.textPosition = CGPoint(x: area.midX - CTLineGetTypographicBounds(line, nil, nil, nil) / 2, y: y)
+            CTLineDraw(line, ctx)
+          }
+          let title = ["屁屁火箭", "喷出一窝鼠标", "分身捉迷藏"][chapter]
+          let caption = [i < 128 ? "我就轻轻放一个。" : "……刚才谁放的？",
+            i < 501 ? "快，把跑出来的四只点掉！" : "一只都没跑掉！",
+            i < 798 ? "猜猜哪只是真的？" : (i < 861 ? "哎呀，猜错了！" : "被你发现啦。")][chapter]
+          label("0\(chapter + 1)    /    " + title, at: 553, size: 19, weight: .semibold)
+          label(caption, at: 504, size: 34, weight: .bold)
+        } else if penguin {
           let k = ease((t - 7.78) / 0.69) - ease((t - 8.85) / 0.6)
           pointer = CGPoint(x: 1020 - 667 * k, y: 365 - 132 * k)
           box = CGRect(
@@ -109,7 +163,7 @@ import AppKit
           if i == 936 { pet.perform(.sneeze) }
           if i == 1170 { pet.perform(.tumble) }
         }
-        if i == tapFrame {
+        if !pranks && i == tapFrame {
           if penguin { precondition(pet.needsComfort) }
           pet.touch(head: !mischief)
           if mischief { precondition(pet.mode == .act(.busted)) }
@@ -152,7 +206,8 @@ import AppKit
           ctx.restoreGState()
         }
         atlas.paint(a, in: ctx)
-        if mischief || (penguin ? (t > 7.78 && t < 9.48) : (t > 20.6 && t < 22.4)) {
+        let showPointer = mischief || (penguin ? (t > 7.78 && t < 9.48) : (t > 20.6 && t < 22.4))
+        if pranks ? (i - tapFrame < 23) : showPointer {
           ctx.saveGState()
           ctx.translateBy(x: pointer.x, y: pointer.y)
           let tap = (t - Double(tapFrame) / 60) / 0.33

@@ -126,6 +126,57 @@ extension Companion {
       guard let command = choices.item(withTitle: title) as? MenuCommand else { fail(title) }
       command.runCommand()
     }
+    func checkPranks() {
+      let panelBefore = panel
+      let start = pet.point
+      for trick in Prank.allCases {
+        select(trick.rawValue, in: "恶作剧")
+        pet.tick(trick == .rocket ? 1.65 : 3.0)
+        draw()
+        checkComposition()
+        guard pet.mode == .stunt(trick), panel === panelBefore, ride == nil else {
+          fail("Unexpected window or real cursor in prank")
+        }
+        let a = pet.look
+        let props = a.props.filter { $0.target != nil }
+        let blank = CGPoint(x: a.x, y: pet.bounds.minY + 1.85 * pet.h)
+        guard !view.containsScreenPoint(blank) else { fail("Transparent area blocks desktop") }
+        if trick == .rocket {
+          guard let puff = a.props.first, !view.containsScreenPoint(puff.center) else {
+            fail("Exhaust should be click-through")
+          }
+        } else {
+          guard props.count == (trick == .twins ? 2 : 4) else { fail("Wrong prop count") }
+          for prop in props {
+            let p = prop.center
+            guard view.containsScreenPoint(p), view.target(at: p) == prop.target else {
+              fail("Missing prop hit for \(pet.kind.name)")
+            }
+            press(p)
+            release(p)
+            guard !view.containsScreenPoint(p) else { fail("Dismissed prop still clickable") }
+            if trick == .twins { break }
+          }
+        }
+        if trick == .pointers {
+          guard pet.scene?.cleared == true else { fail("Lost pointer click") }
+        } else {
+          let body = CGPoint(x: a.x, y: a.y + a.size * 0.44)
+          guard view.containsScreenPoint(body) else { fail("Cannot catch pet") }
+          press(body)
+          release(body)
+          guard pet.scene?.caught != nil else { fail("Missed real pet") }
+        }
+        pet.tick(2.4)
+        draw()
+        guard pet.mode == .idle, pet.look.props.isEmpty else { fail("Prank cleanup") }
+        checkComposition()
+      }
+      pet.point = start
+      pet.reset(pet.bounds)
+      draw()
+      print("PASS · \(pet.kind.name) menu, prank layers, click-through, catch and cleanup")
+    }
     for size in [192, 108, 144] {
       select("\(size) pt", in: "桌宠大小")
       guard pet.h == CGFloat(size), view.atlas.pixelHeight == pixelHeight,
@@ -160,6 +211,7 @@ extension Companion {
     guard pet.mode == .act(.busted) && pet.look.pose == .caught else { fail("Missed catch") }
     checkComposition()
     print("PASS · playful toggle and catching the cursor thief")
+    checkPranks()
     guard !allowAutoRide && ride == nil else { fail("Pointer play must be opt-in") }
     select("抢一次（15 秒内点她）", in: "真抢鼠标")
     guard armedUntil > now && pet.mode == .idle else { fail("Not armed for one click") }
@@ -225,6 +277,7 @@ extension Companion {
     guard pet.look.pose == .loaf else { fail("Resting penguin") }
     checkComposition()
     print("PASS · plush penguin, flipper click, headphones and resting pose")
+    checkPranks()
     let bias = pet.memory.habits.bias(for: .snack)
     guard bias > 0 else { fail("Missing penguin feedback") }
     select("暂停活动")
@@ -278,6 +331,7 @@ extension Companion {
         press(center)
         release(center)
         guard pet.mode == .routine("tap") else { fail("Tap on imported pet") }
+        checkPranks()
         select("192 pt", in: "桌宠大小")
         checkComposition()
         select("暂时隐藏")

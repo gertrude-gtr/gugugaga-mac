@@ -37,6 +37,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var ticker: Timer?
   var screen: NSScreen!
   var lastTime = 0.0, nextScan = 0.0, nextSave = 0.0
+  private var pressedProp: Int?
   var startMouse: CGPoint?, anchor = CGPoint.zero, lastMouse = CGPoint.zero
   var lastDrag = 0.0, speed: CGFloat = 0
   var pass = false, paused = false, hidden = false, covered = false
@@ -327,10 +328,16 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard playing && !pass else { return }
     ride = nil
     startMouse = p
+    pressedProp = view.target(at: p)
     lastMouse = p
     lastDrag = now
     speed = 0
-    anchor = CGPoint(x: p.x - pet.point.x, y: p.y - pet.point.y)
+    var base = pet.point
+    if pet.scene != nil {
+      let a = pet.look
+      base = CGPoint(x: a.x, y: a.y)
+    }
+    anchor = CGPoint(x: p.x - base.x, y: p.y - base.y)
   }
   func move(_ p: CGPoint) {
     guard let first = startMouse, pet.mode == .carried || hypot(p.x - first.x, p.y - first.y) > 4
@@ -371,7 +378,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       beginRide(at: p)
     } else {
       let comfort = pet.needsComfort
-      pet.touch(head: anchor.y > pet.h * 0.73)
+      pet.touch(head: anchor.y > pet.h * 0.73, target: pressedProp)
       if pet.mode == .act(.tumble) {
         if comfort { sound?.stop() }
         draw()
@@ -480,6 +487,18 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let info = NSMenuItem(title: pet.kind.name + "  ·  " + status, action: nil, keyEquivalent: "")
     m.addItem(info)
     m.addItem(characterMenu())
+    let tricks = NSMenuItem(title: "恶作剧", action: nil, keyEquivalent: "")
+    let submenu = NSMenu()
+    for trick in Prank.allCases {
+      submenu.addItem(MenuCommand(trick.rawValue, checked: pet.mode == .stunt(trick)) { [unowned self] in
+        wake()
+        pet.playPrank(trick)
+        draw()
+        scheduleTicks()
+      })
+    }
+    tricks.submenu = submenu
+    m.addItem(tricks)
     m.addItem(habitsMenu())
     if pet.kind.manifest == nil { m.addItem(pointerMenu()) }
     m.addItem(

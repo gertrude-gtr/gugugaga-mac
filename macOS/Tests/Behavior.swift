@@ -6,6 +6,7 @@ import Foundation
     try Lightweight.check()
     try CharacterTests.check()
     try PackageTests.check()
+    try PrankTests.check()
     let voices = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
       .appendingPathComponent("Voice")
     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

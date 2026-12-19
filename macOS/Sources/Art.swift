@@ -294,6 +294,10 @@ final class PetView: NSView {
     guard let menu = context?() else { return }
     NSMenu.popUpContextMenu(menu, with: event, for: self)
   }
+  func target(at p: CGPoint) -> Int? {
+    guard let look, !look.props.isEmpty else { return nil }
+    return atlas.target(in: look, at: p)
+  }
   func containsScreenPoint(_ p: CGPoint) -> Bool {
     guard let window, let look, window.frame.contains(p) else { return false }
     let body = atlas.bodyRect(look)
@@ -303,6 +307,7 @@ final class PetView: NSView {
     {
       return true
     }
+    if target(at: p) != nil { return true }
     guard let shoe = look.shoe else { return false }
     let delta = CGPoint(x: p.x - shoe.center.x, y: p.y - shoe.center.y)
       .applying(CGAffineTransform(rotationAngle: -shoe.angle))
@@ -313,6 +318,7 @@ final class PetView: NSView {
   }
   // Keep the panel still while the pet moves inside it. Core Animation can move
   // the existing textures without asking AppKit to redraw or resize the window.
+  private var propLayers = [CALayer]()
   private let bodyLayer = CALayer()
   private let shoeLayer = CALayer()
   override init(frame frameRect: NSRect) {
@@ -329,6 +335,7 @@ final class PetView: NSView {
   func releasePose() {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
+    for layer in propLayers { layer.contents = nil }
     bodyLayer.contents = nil
     shoeLayer.contents = nil
     look = nil
@@ -353,7 +360,7 @@ final class PetView: NSView {
     let frame = window.frame
     if look == adjusted && frame.minY >= bounds.minY { return }
     let body = atlas.bodyRect(adjusted)
-    var visible = body
+    var visible = adjusted.stage ?? body
     if let shoe = adjusted.shoe {
       let radius = ceil(hypot(atlas[.looseShoe].aspect, 1) * shoe.height / 2)
       visible = visible.union(
@@ -384,6 +391,19 @@ final class PetView: NSView {
       }
     }
     let origin = window.frame.origin
+    while propLayers.count < adjusted.props.count {
+      let extra = CALayer()
+      layer?.insertSublayer(extra, below: bodyLayer)
+      propLayers.append(extra)
+    }
+    for (index, prop) in adjusted.props.enumerated() {
+      let layer = propLayers[index]
+      layer.opacity = Float(prop.opacity)
+      place(
+        layer, sprite: atlas.propSprite(prop), rect: atlas.propRect(prop), origin: origin,
+        flip: prop.flip, angle: prop.angle)
+    }
+    for layer in propLayers.dropFirst(adjusted.props.count) { layer.contents = nil }
     place(bodyLayer, sprite: atlas.sprite(adjusted), rect: body, origin: origin, flip: adjusted.flip)
     if let shoe = adjusted.shoe {
       let sprite = atlas[.looseShoe]
@@ -408,16 +428,20 @@ extension Atlas {
   }
   // Desktop and video rendering share the same coordinates and rotation pivot.
   func paint(_ look: Look, in ctx: CGContext) {
-    func layer(_ image: Sprite, _ rect: CGRect, angle: CGFloat = 0) {
+    func layer(_ image: Sprite, _ rect: CGRect, angle: CGFloat = 0, flip: Bool? = nil, alpha: CGFloat = 1) {
       ctx.saveGState()
       ctx.interpolationQuality = .high
       ctx.translateBy(x: rect.midX, y: rect.midY)
       ctx.rotate(by: angle)
-      if look.flip { ctx.scaleBy(x: -1, y: 1) }
+      ctx.setAlpha(alpha)
+      if flip ?? look.flip { ctx.scaleBy(x: -1, y: 1) }
       ctx.draw(
         image.bitmap,
         in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
       ctx.restoreGState()
+    }
+    for prop in look.props {
+      layer(propSprite(prop), propRect(prop), angle: prop.angle, flip: prop.flip, alpha: prop.opacity)
     }
     layer(sprite(look), bodyRect(look))
     if let shoe = look.shoe {

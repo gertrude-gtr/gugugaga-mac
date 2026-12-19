@@ -97,18 +97,22 @@ struct Habits: Codable {
 enum Intention: Equatable {
   case wait, nap, stroll, climb, approach, retreat, home
   case play(Gag)
-  case showPack
+  case showPack, stunt
 }
 
 // Score only at a decision point. The motion state machine still owns every animation.
 struct Mind {
   private var lastShow = -Double.infinity
+  private var lastPrank = -Double.infinity
   private var lastPlayed: [Gag: Double] = [:]
   private(set) var lastSocial = -Double.infinity
   private var lastMoved = -Double.infinity
 
   mutating func started(_ intention: Intention, at time: Double) {
     switch intention {
+    case .stunt:
+      lastPrank = time
+      lastShow = time
     case .showPack: lastShow = time
     case .play(let gag):
       lastShow = time
@@ -150,6 +154,12 @@ struct Mind {
       }
     }
     guard now - lastShow >= (playful ? 24 : 28), fell > 12 else { return choices }
+    if playful && !reacting && !near && !moving && m.mischief >= 0.7
+      && now - lastPrank >= 120 && min(pat, teased, fell) >= 45
+    {
+      // Match the other shows' baseline so a learned favorite still wins.
+      choices.append((.stunt, 0.12 + 0.61 * m.mischief + 0.11 * h.curiosity))
+    }
     if kind.manifest != nil {
       if playful && now - lastShow >= 55 && (!reacting || near) {
         choices.append((.showPack, 0.14 + 0.36 * m.mischief))
