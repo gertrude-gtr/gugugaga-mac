@@ -8,6 +8,21 @@
 
 > **两只角色的素材授权仍待核实。** 代码许可不包含角色形象、肖像、图片或音频。GitHub 默认下载的 ZIP 和本地构建的应用都含有素材。仅分享程序时，请使用[纯代码导出命令](CONTRIBUTING.md#只分享程序代码)。在取得相应权利前，请勿转发含这些素材的安装包或图集。
 
+## [PetForge · 用自己的图片做桌宠](skills/pet-forge/README.md)
+
+<img src="skills/pet-forge/examples/pip/pip.gif" width="150" alt="噗芽打了个喷嚏，头顶开了花">
+
+从一张参考图找出角色的标志动作，画出分镜，再到 Mac 桌面试播。PetForge v0.1 提供 Codex 技能、提示词和图集检查工具。示例「噗芽」单独运行，应用菜单仍是宝宝和企鹅。
+
+在装有 Swift 工具链的 Mac 上，从仓库根目录运行下面的命令。单击重播，拖动移动，右键退出。
+
+```sh
+xcrun swift skills/pet-forge/scripts/inspect.swift 4 3 --desktop \
+  --timing skills/pet-forge/examples/pip/timing.json skills/pet-forge/examples/pip/sneeze.png
+```
+
+[中文上手](skills/pet-forge/README.md) · [English guide](skills/pet-forge/README.en.md) · [噗芽分镜](skills/pet-forge/examples/pip/README.md) · [PetForge 非商用条款](skills/pet-forge/LICENSE)
+
 ## 0.5.0 · 两只桌宠
 
 - 同一时间只有一只在桌面上。切换时停止原角色的声音和指针互动，复用同一个桌面窗口，释放上一个角色的图片缓存。重新打开应用会记住最后的选择。

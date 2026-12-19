@@ -8,6 +8,10 @@
 - **文档贡献**请确认你允许本项目为非商业协作而编辑、展示和随项目分发所提交的文字。不要粘贴没有转载许可的文章。
 - **贡献者保留自己的权利**。提交 PR 不转让著作权，也不自动给予维护者额外的商业使用或再许可权。将来若需不同授权，应先与相关权利人另行约定。另见 [GitHub 服务条款 D.6](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license)。
 
+### PetForge
+
+修改 `skills/pet-forge/` 时请阅读[该目录的条款](skills/pet-forge/LICENSE)。提交 PetForge 文字、提示词或示例时，请确认有权允许他人按其中的非商用条件使用、修改与再分发。涉及图片仍需说明来源。试片 HTML 含有完整输入图，请保留在本地。可以提交不含私人文件名和原图的复现步骤。
+
 ## 新角色、图片和音频
 
 先读[角色与素材声明](ASSETS.md)。**在公开 PR 或 Fork 上传素材之前**，先开 Issue 描述设计和来源，不要附上权利未厘清的样图或录音。可以先用自制占位图验证布局。
@@ -29,6 +33,7 @@
 
 | 修改范围 | 建议检查 |
 | --- | --- |
+| PetForge 脚本、模板或示例 | `./skills/pet-forge/scripts/test.sh`，需要图形桌面验证时加 `--desktop` |
 | 行为、动画、语音或记忆 | `./macOS/test.sh`，核对两只角色及旧存档 |
 | 应用、菜单、资源或打包 | `./macOS/build.sh`，检查应用内的资源和 `Contents/Resources/Legal/` |
 | 窗口、拖放或切换 | 构建后在图形桌面运行 `./咕咕嘎嘎.app/Contents/MacOS/Gugu --smoke-test` |

@@ -2,6 +2,10 @@
 
 本项目是独立制作的桌宠，不代表原作者、人物本人或游戏厂商。仓库的[非商用代码许可](https://github.com/gertrude-gtr/gugugaga-mac/blob/main/LICENSE)仅覆盖列明的程序文件。**本声明没有授予角色、肖像、图片或声音的使用权。**
 
+## PetForge 示例
+
+[噗芽](skills/pet-forge/examples/pip/README.md)是单独为 PetForge 设计的小鸟。定妆图、12 帧姿势及 GIF 由 Swift 和 Core Graphics 绘制，没有引用宝宝、企鹅或外部角色，也没有使用录音。它和技能配套文字按 [PetForge 目录内的非商用条款](skills/pet-forge/LICENSE)提供。该条款不覆盖你用工具导入的其他图片。
+
 ## 当前素材
 
 | 素材及位置 | 来源说明 | 授权情况 |
