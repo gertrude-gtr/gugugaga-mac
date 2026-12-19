@@ -13,26 +13,38 @@ enum Pose: Int, CaseIterable {
   case rubHigh, wipe, relief, reachFoot, shoeOn, pushUp, bow, looseShoe
   case caught, cheeks, cover, spy, tongue
   case dangle, airborne, impact, twitch, inhale, achoo, sniff
+  case loaf, sly, skid, glide, brake, wings, wave, fish, nibble, chew, crumbs
 }
-enum Gag: String, CaseIterable {
+enum Gag: String, CaseIterable, Codable {
   case tumble = "摔个屁股墩"
   case peekaboo = "躲猫猫"
   case sneeze = "忍不住的喷嚏"
   case steal = "偷走光标"
+  case busted = "被抓包了"
   case phone = "拖鞋来电"
   case pig = "小猪贴脸"
   case prank = "碰瓷"
   case sulk = "气鼓鼓"
   case happy = "摸摸头"
   case nose = "抠鼻子"
+  case chill = "戴耳机摸鱼"
+  case slide = "肚皮滑行"
+  case snack = "偷吃小鱼干"
+  case flap = "扑棱小翅膀"
+  case fishPeek = "顶鱼探头"
   var duration: Double {
     switch self {
     case .tumble: return 6.18
     case .peekaboo: return 4.1
     case .sneeze: return 3.75
     case .steal: return 5.3
+    case .busted: return 3.05
     case .phone: return 4.8
-    case .pig: return 5.65
+    case .chill: return 8.4
+    case .slide: return 2.9
+    case .snack: return 3.65
+    case .flap: return 2.32
+    case .pig, .fishPeek: return 5.65
     case .prank: return 3.1
     case .sulk: return 3.4
     case .happy: return 1.8
@@ -47,11 +59,25 @@ enum Mode: Equatable {
 struct Personality: Codable {
   var bond = 0.0, grudge = 0.0, energy = 0.8, mischief = 0.3
   var saved = Date()
+  var habits = Habits()
+  init() {}
+  init(from decoder: Decoder) throws {
+    let data = try decoder.container(keyedBy: CodingKeys.self)
+    bond = try data.decode(Double.self, forKey: .bond)
+    grudge = try data.decode(Double.self, forKey: .grudge)
+    energy = try data.decode(Double.self, forKey: .energy)
+    mischief = try data.decode(Double.self, forKey: .mischief)
+    saved = try data.decode(Date.self, forKey: .saved)
+    // 0.3.x has only the original four moods. Keep them when upgrading.
+    if let prior = try? data.decode(Habits.self, forKey: .habits) { habits = prior }
+    habits.trim()
+  }
   mutating func rest(since now: Date) {
     let elapsed = max(0, now.timeIntervalSince(saved))
     grudge = max(0, grudge - elapsed / 180)
     energy = min(1, energy + elapsed / 900)
     saved = now
+    habits.prune(at: now.timeIntervalSinceReferenceDate)
   }
   var feeling: String {
     if grudge > 0.55 { return "还在记仇" }
@@ -99,6 +125,7 @@ struct Look: Equatable {
 }
 
 final class Pet {
+  let kind: PetKind
   private(set) var mode: Mode = .idle
   private(set) var clock = 0.0
   private(set) var t = 0.0
@@ -111,35 +138,85 @@ final class Pet {
   var nearMouse = false
   var mouseX: CGFloat = 0
   var autoClimb = true
+  var playful = true
+  private(set) var realPointerAct = false
   private var destination: CGFloat = 0, velocity: CGFloat = 0, drift: CGFloat = 0
   private var sign: CGFloat = 1, distance: CGFloat = 0, liftStart: CGFloat = 0
   private var walkSpeed: CGFloat = 0
   private var timer = 5.0, nextBlink = 2.6, blinkEnd = 0.0, lastTap = -10.0
-  private var lastTrip = -60.0, lastPig = -60.0, lastPayback = -90.0
+  private var lastTrip = -60.0
+  private var mind = Mind()
+  private var epoch: Double
+  private var moment: Double { epoch + clock }
+  private var afterWalk: Gag?
+  private var suggested: Gag?
+  private var lastPointer: CGPoint?
+  private var nearSince: Double?
+  private var busyUntil = -1.0
+  private var motionTime = 0.0
+  private(set) var busy = false
   private var touches = 0
   private var shake: CGFloat = 0
+  private var dragStart = CGPoint.zero
   private var fallHeight: CGFloat = 0
   private(set) var comfortAt: Double?
   private var leftShoe = false
   var needsComfort: Bool { mode == .act(.tumble) && comfortAt == nil && t < 4.12 }
-  init(bounds: CGRect, size: CGFloat, memory: Personality = Personality()) {
+  var feeling: String {
+    if needsComfort { return "等你哄哄" }
+    if mode == .act(.busted) { return "我可什么都没干" }
+    if mode == .sleep { return "睡着了" }
+    if busy { return "等你忙完" }
+    let h = memory.habits
+    let fell = h.age(of: .fell, at: moment)
+    if h.age(of: .comforted, at: moment) < min(45, fell, h.age(of: .teased, at: moment)) {
+      return "刚被哄好"
+    }
+    if fell < 65 + h.caution * 75 { return "刚摔过，先不爬高" }
+    return memory.feeling
+  }
+  // Age interactions while hidden or suspended without advancing the animation.
+  func syncTime(to date: Date) {
+    let time = date.timeIntervalSinceReferenceDate
+    epoch = time - clock
+    memory.saved = date
+    memory.habits.prune(at: time)
+  }
+  func forgetInteractions() {
+    memory = Personality()
+    memory.saved = Date(timeIntervalSinceReferenceDate: moment)
+    mind = Mind()
+    touches = 0
+    lastTap = -10
+    nearSince = nil
+    suggested = nil
+    afterWalk = nil
+  }
+  init(bounds: CGRect, size: CGFloat, memory: Personality = Personality(), kind: PetKind = .baby) {
+    self.kind = kind
     self.bounds = bounds
     self.h = size
     self.memory = memory
+    self.epoch = memory.saved.timeIntervalSinceReferenceDate
     self.point = CGPoint(x: bounds.midX + bounds.width * 0.23, y: bounds.minY)
     reset(bounds)
   }
   private func enter(_ value: Mode) {
+    realPointerAct = false
+    nearSince = nil
+    afterWalk = nil
+    suggested = nil
     mode = value
     t = 0
     comfortAt = nil
     if value == .act(.tumble) {
+      memory.habits.record(.fell, at: moment)
       leftShoe = point.x > bounds.midX
       touches = 0
       lastTap = -10
     }
     if value == .walk { walkSpeed = 0 }
-    if value == .idle { timer = .random(in: 4...9) }
+    if value == .idle { timer = .random(in: 3...8) }
     if value == .sit { timer = .random(in: 8...18) }
     if value == .sleep { timer = .random(in: 18...35) }
   }
@@ -211,6 +288,7 @@ final class Pet {
     enter(.walk)
   }
   func perform(_ gag: Gag) {
+    guard kind.acts.contains(gag) else { return }
     if gag == .tumble {
       if point.y <= bounds.minY + h * 0.45 {
         point.y = min(bounds.maxY - h, bounds.minY + 1.45 * h)
@@ -222,8 +300,38 @@ final class Pet {
     point.y = bounds.minY
     point.x = safeX(point.x)
     sign = point.x < bounds.midX ? 1 : -1
-    if gag == .pig { lastPig = clock }
     enter(.act(gag))
+  }
+  func request(_ gag: Gag) {
+    guard kind.acts.contains(gag) else { return }
+    if kind.tricks.contains(gag) {
+      memory.habits.record(.requested, at: moment, gag: gag)
+      mind.started(.play(gag), at: moment)
+    }
+    perform(gag)
+  }
+  func useRealPointer() {
+    guard mode == .act(.steal) && t == 0 else { return }
+    realPointerAct = true
+  }
+  func losePointer() {
+    guard realPointerAct else { return }
+    // Before the grab she can still play with the prop. Mid-run she gets caught.
+    if t < 1.02 { realPointerAct = false } else { perform(.busted) }
+  }
+  var handPosition: CGPoint {
+    let lift = 0.022 * (1 - cos(dashProgress(t) * 5 * 4 * Double.pi))
+    return CGPoint(x: point.x + sign * h * 0.14, y: point.y + h * (0.33 + lift))
+  }
+  private var caughtInTheAct: Bool {
+    guard playful else { return false }
+    switch mode {
+    case .act(.steal): return (1.09..<5.04).contains(t)
+    case .act(.prank): return (0.57..<2.20).contains(t)
+    case .act(.snack): return (0.40..<3.05).contains(t)
+    case .act(.nose): return (0.50..<3.27).contains(t)
+    default: return false
+    }
   }
   func touch(head: Bool) {
     if mode == .act(.tumble) {
@@ -231,11 +339,13 @@ final class Pet {
         comfortAt = max(0.32, t)
         memory.bond = min(1, memory.bond + 0.09)
         memory.grudge = max(0, memory.grudge - 0.24)
+        memory.habits.record(.comforted, at: moment)
       }
       return
     }
     if mode == .fall { return }
-    if mode == .act(.pig) {
+    if mode == .act(.pig) || mode == .act(.fishPeek) {
+      interruptSuggestion()
       reset(bounds)
       return
     }
@@ -246,74 +356,172 @@ final class Pet {
     touches = clock - lastTap < 1.5 ? touches + 1 : 1
     lastTap = clock
     if touches > 2 {
+      memory.habits.record(.teased, at: moment)
       memory.grudge = min(1, memory.grudge + 0.67)
       memory.mischief = 1
       perform(.sulk)
-    } else if head {
+      return
+    }
+    if head {
+      if let suggested, t > 0.25 {
+        memory.habits.record(.welcomed, at: moment, gag: suggested)
+      }
+      memory.habits.record(.stroked, at: moment)
       memory.bond = min(1, memory.bond + 0.065)
       memory.grudge = max(0, memory.grudge - 0.3)
+    }
+    if caughtInTheAct {
+      perform(.busted)
+    } else if head {
       perform(.happy)
     } else {
       memory.mischief = min(1, memory.mischief + 0.14)
-      perform(touches > 1 ? .prank : .nose)
+      perform(touches > 1 ? kind.doubleTap : kind.tap)
     }
   }
   func carry(to p: CGPoint, on screen: CGRect) {
     if mode != .carried {
+      interruptSuggestion()
       route = nil
       shake = 0
+      dragStart = point
       enter(.carried)
     }
     bounds = screen
     let next = CGPoint(x: safeX(p.x), y: min(screen.maxY - h, max(p.y, screen.minY)))
-    shake += min(h * 0.6, hypot(point.x - next.x, point.y - next.y))
+    shake += hypot(point.x - next.x, point.y - next.y)
     point = next
   }
   func drop(horizontal speed: CGFloat = 0) {
     fallHeight = max(0, point.y - bounds.minY)
-    if mode == .carried && shake > h * 6 {
+    if mode == .carried && shake - hypot(point.x - dragStart.x, point.y - dragStart.y) > h * 6 {
       memory.grudge = min(1, memory.grudge + 0.47)
       memory.mischief = 1
+      memory.habits.record(.teased, at: moment)
+    } else if mode == .carried && fallHeight < 0.45 * h && abs(speed) < h * 0.5 {
+      let u = (point.x - bounds.minX) / bounds.width
+      memory.habits.settle(in: u < 0.33 ? .left : u > 0.67 ? .right : .middle, at: moment)
     }
     route = nil
     velocity = 0
     drift = max(-h * 2, min(h * 2, speed))
     enter(.fall)
   }
-  private func decide() {
-    if memory.grudge > 0.47 && clock - lastPayback > 42 {
-      lastPayback = clock
-      perform(.steal)
-    } else if memory.energy < 0.17 {
-      enter(.sleep)
-    } else if autoClimb, clock - lastTrip > 40, let plan = bestRoute(ledges) {
-      climb(plan)
-    } else if Double.random(in: 0...1) < memory.mischief * 0.58 {
-      let choices: [Gag] =
-        [.phone, .steal, .prank, .nose, .sneeze, .peekaboo] + (clock - lastPig > 120 ? [.pig] : [])
-      perform(choices.randomElement()!)
-      memory.mischief = 0.15
-    } else {
-      let follow = nearMouse && Double.random(in: 0...1) < memory.bond
-      let stride = h * CGFloat.random(in: 1.2...3.5)
-      let direction: CGFloat =
-        point.x < bounds.minX + stride
-        ? 1 : (point.x > bounds.maxX - stride ? -1 : (Bool.random() ? 1 : -1))
-      walk(to: follow ? mouseX : point.x + direction * stride)
+  private func interruptSuggestion() {
+    guard let suggested else { return }
+    memory.habits.record(.interrupted, at: moment, gag: suggested)
+    self.suggested = nil
+  }
+  // Only the current and previous cursor sample are needed, neither is persisted.
+  func observePointer(_ p: CGPoint, elapsed dt: Double) {
+    let moved = lastPointer.map { hypot(p.x - $0.x, p.y - $0.y) > 2 } ?? false
+    lastPointer = p
+    motionTime = min(1, max(0, motionTime + (moved ? dt : -dt * 1.5)))
+    if motionTime >= 0.65 { busyUntil = clock + 2.5 }
+    busy = clock < busyUntil
+    mouseX = p.x
+    let near = hypot(p.x - point.x, p.y - point.y - h * 0.6) < h * (nearMouse ? 1.55 : 1.35)
+    if !near || busy { nearSince = nil } else if !nearMouse && mode == .idle { nearSince = clock }
+    nearMouse = near
+  }
+  private var homeX: CGFloat? {
+    guard let home = memory.habits.home else { return nil }
+    let margin = max(h * 0.55, bounds.width * 0.10)
+    switch home {
+    case .left: return safeX(bounds.minX + margin)
+    case .right: return safeX(bounds.maxX - margin)
+    case .middle: return bounds.midX
     }
   }
-  func tick(_ dt: Double) {
+  private func decide(reacting: Bool = false) {
+    let plan = autoClimb && clock - lastTrip > 55 ? bestRoute(ledges) : nil
+    let home = homeX
+    let candidates = mind.options(
+      memory, at: moment, near: nearMouse,
+      canClimb: plan != nil, awayFromHome: home.map { abs(point.x - $0) > h } ?? false,
+      busy: busy, playful: playful, reacting: reacting, kind: kind)
+    let intent = Mind.pick(candidates, roll: Double.random(in: 0..<1))
+    mind.started(intent, at: moment)
+    switch intent {
+    case .wait:
+      timer = t + Double.random(in: 3...8)
+    case .nap: enter(.sleep)
+    case .climb: if let plan { climb(plan) }
+    case .home: if let home { walk(to: home) }
+    case .stroll:
+      let stride = h * CGFloat.random(in: 1.2...3.5)
+      let right =
+        point.x < bounds.minX + stride || (point.x <= bounds.maxX - stride && Bool.random())
+      walk(to: point.x + (right ? stride : -stride))
+    case .approach:
+      // Stop beside the cursor rather than putting the window under the next click.
+      let dx = mouseX - point.x
+      if abs(dx) <= h * 0.58 {
+        perform(.happy)
+      } else {
+        walk(to: mouseX - (dx > 0 ? 1 : -1) * h * 0.52)
+        afterWalk = .happy
+      }
+    case .retreat:
+      let away = safeX(point.x + (mouseX >= point.x ? -1 : 1) * h * 0.84)
+      if abs(away - point.x) < h * 0.1 {
+        perform(.peekaboo)
+      } else {
+        walk(to: away)
+        afterWalk = .peekaboo
+      }
+    case .play(let gag):
+      perform(gag)
+      if playful && nearMouse && gag == .steal {
+        // Dash away from the pointer when there is room for the full stride.
+        let away: CGFloat = mouseX >= point.x ? -1 : 1
+        let target = point.x + away * h * 1.52
+        if safeX(target) == target { sign = away }
+      }
+      suggested = gag
+      memory.mischief = playful ? 0.25 : 0.15
+    }
+  }
+  // Keep physics responsive while avoiding 60 wakeups/s for a static expression.
+  var cadence: Double {
+    switch mode {
+    case .idle: return blinkEnd > clock || nextBlink - clock < 0.14 ? 30 : 10
+    case .sleep: return min(t, timer - t) < 0.92 ? 20 : 2
+    case .sit: return 15
+    case .walk, .climb: return 30
+    case .act(let gag):
+      switch gag {
+      case .tumble: return tumbleTime < 1.05 || (4.4...5.3).contains(tumbleTime) ? 60 : 30
+      case .steal: return (0.96...2.33).contains(t) ? 60 : 24
+      case .slide: return (0.33...1.90).contains(t) ? 60 : 24
+      case .pig, .fishPeek: return (2.22...3.08).contains(t) || t > 4.92 ? 60 : 24
+      default: return 30
+      }
+    case .hop, .land, .fall, .carried: return 60
+    }
+  }
+  func tick(_ dt: Double, waitingForClick: Bool = false) {
     clock += dt
     t += dt
     memory.grudge = max(0, memory.grudge - dt / 180)
     memory.energy = min(1, max(0, memory.energy + (mode == .sleep ? dt / 26 : -dt / 360)))
-    memory.mischief = min(1, memory.mischief + dt / 55)
+    memory.mischief = min(1, memory.mischief + dt / (playful ? 36 : 55))
     if clock >= nextBlink {
       blinkEnd = clock + 0.19
       nextBlink = clock + Double.random(in: 2.3...5.6)
     }
     switch mode {
-    case .idle: if t >= timer { decide() }
+    case .idle:
+      if waitingForClick {
+        nearSince = nil
+        return
+      }
+      if let nearSince, clock - nearSince >= 0.48 {
+        self.nearSince = nil
+        if !busy && moment - mind.lastSocial > 18 { decide(reacting: true) }
+      } else if nearSince == nil && t >= timer {
+        decide()
+      }
     case .walk:
       let dx = destination - point.x
       // Accelerate over the first steps and slow down in the last half step.
@@ -325,7 +533,13 @@ final class Pet {
       distance += min(abs(dx), step)
       if abs(dx) <= step {
         point.x = destination
-        if route != nil { enter(.climb) } else { enter(.idle) }
+        if route != nil {
+          enter(.climb)
+        } else if let afterWalk {
+          perform(afterWalk)
+        } else {
+          enter(.idle)
+        }
       } else {
         point.x += sign * step
       }
@@ -369,6 +583,16 @@ final class Pet {
         // Integrate the part of this tick that actually overlaps the running beat.
         let progress = dashProgress(t) - dashProgress(t - dt)
         point.x = safeX(point.x + sign * h * 1.52 * progress)
+      } else if gag == .slide {
+        // Push off once, then coast under friction. Integrate differences so
+        // the same slide covers the same distance at any timer cadence.
+        func glide(_ time: Double) -> Double {
+          let f = min(1, max(0, (time - 0.42) / 1.40))
+          return 1 - pow(1 - f, 2.3)
+        }
+        let next = point.x + sign * h * 2.08 * (glide(t) - glide(t - dt))
+        let margin = min(h * 0.53, bounds.width / 2)
+        point.x = min(bounds.maxX - margin, max(bounds.minX + margin, next))
       } else if gag == .tumble {
         let advance = scoot(tumbleTime) - scoot(tumbleTime - dt)
         point.x = safeX(point.x + (leftShoe ? -1 : 1) * h * advance)
@@ -438,6 +662,10 @@ final class Pet {
           (0, .sitting), (0.68, .kick), (0.86, .swing), (1.04, .kick), (1.21, .sitting),
           (1.46, .kick), (1.64, .sitting),
         ])
+      if kind == .penguin {
+        if (3.7..<6.8).contains(t) { a.pose = .loaf }
+        if (9.05..<12.25).contains(t) { a.pose = .asleep }
+      }
       a.flip = route?.side == 1
     case .fall:
       a.pose =
@@ -480,7 +708,33 @@ final class Pet {
           ])
         a.y += h * (0.062 * arc((t - 1.85) / 0.35) + 0.035 * arc((t - 2.78) / 0.23))
       case .steal:
-        if t < 1.18 {
+        if realPointerAct {
+          // The usual thief artwork already contains a printed arrow. Keep only
+          // the real system pointer visible for this version of the trick.
+          if t < 1.18 {
+            a.pose = sequence(
+              t,
+              [
+                (0, .glance), (0.48, .calm), (0.61, .smirk),
+                (0.83, .grin), (1.02, .brace), (1.10, .knees),
+              ])
+          } else if t < 2.32 {
+            let phase = dashProgress(t) * 5
+            a.pose = cycle(
+              phase,
+              [.stride1, .stride2, .stride3, .stride4, .stride5, .stride6, .stride7, .stride8])
+            a.flip = sign < 0
+            a.y += h * 0.022 * (1 - cos(phase * 4 * Double.pi))
+          } else {
+            a.pose = sequence(
+              t,
+              [
+                (0, .knees), (2.49, .cheeks), (2.67, .cover), (3.13, .spy),
+                (3.49, .cover), (3.88, .tongue), (4.49, .grin), (5.03, .smirk),
+              ])
+            a.y += h * 0.068 * arc((t - 3.83) / 0.35)
+          }
+        } else if t < 1.18 {
           a.pose = sequence(
             t,
             [
@@ -497,6 +751,17 @@ final class Pet {
           a.pose = sequence(t, [(0, .stash), (2.51, .hiding), (5.04, .knees), (5.17, .glance)])
           a.flip = sign > 0 && (a.pose == .stash || a.pose == .hiding)
         }
+      case .busted:
+        // Freeze, feign innocence, peek through the fingers, then spoil the act.
+        a.pose = sequence(
+          t,
+          [
+            (0, .caught), (0.31, .lid), (0.39, .calm), (0.74, .glance),
+            (0.98, .cheeks), (1.11, .cover), (1.43, .spy), (1.68, .cover),
+            (1.84, .cheeks), (1.95, .tongue), (2.49, .grin), (2.81, .smirk),
+          ])
+        a.flip = sign < 0
+        a.y += h * (0.088 * arc((t - 1.90) / 0.34) + 0.035 * arc((t - 2.24) / 0.23))
       case .phone:
         a.pose = sequence(
           t,
@@ -506,7 +771,42 @@ final class Pet {
             (2.94, .answer), (3.21, .speak),
             (3.37, .phone), (3.96, .speak), (4.08, .inspect), (4.33, .slipper), (4.51, .pout),
           ])
-      case .pig:
+      case .chill:
+        a.pose = sequence(
+          t,
+          [
+            (0, .sly), (0.40, .lid), (0.57, .knees), (0.77, .asleep),
+            (4.11, .crouch), (4.36, .loaf), (7.43, .crouch), (7.64, .knees), (7.82, .sly),
+          ])
+        if a.pose == .asleep { a.x += h * 0.018 * sin((t - 0.77) * 7.5) }
+      case .slide:
+        a.pose = sequence(
+          t,
+          [
+            (0, .glance), (0.20, .knees), (0.33, .skid), (0.48, .glide),
+            (1.61, .brake), (1.94, .skid), (2.15, .knees), (2.31, .glance), (2.58, .grin),
+          ])
+        a.flip = sign < 0
+        a.y += h * (0.065 * arc((t - 0.29) / 0.23) + 0.036 * arc((t - 1.64) / 0.23))
+      case .flap:
+        if t < 0.25 || t > 2.02 {
+          a.pose = .smirk
+        } else {
+          let u = (t - 0.25) / 0.59
+          a.pose = cycle(u, [.wings, .wave, .wave, .wings, .grin])
+          a.flip = Int(u) % 2 == 1
+          a.y += h * 0.096 * arc(u - floor(u))
+        }
+      case .snack:
+        a.pose = sequence(
+          t,
+          [
+            (0, .glance), (0.3, .fish), (0.78, .nibble), (1.03, .fish),
+            (1.26, .nibble), (1.49, .chew), (1.68, .crumbs), (1.94, .chew), (2.14, .crumbs),
+            (2.37, .chew), (2.55, .caught), (3.05, .smirk), (3.3, .grin),
+          ])
+        a.y += h * (0.04 * arc((t - 0.7) / 0.31) + 0.058 * arc((t - 1.18) / 0.33))
+      case .pig, .fishPeek:
         if t < 2.55 {
           a.pose = sequence(
             t,
@@ -584,6 +884,9 @@ final class Pet {
     case .stash: a.size *= 0.92
     default: break
     }
+    if kind == .penguin {
+      Penguin.align(&a, height: h, onLedge: mode == .sit, bounds: bounds)
+    }
     return a
   }
 
@@ -620,6 +923,7 @@ final class Pet {
     if beat > 1.55 && beat < 2.73 {
       a.x += h * 0.009 * sin(beat * 35)
     }
+    if nearMouse && beat >= 3.08 && beat < 3.62 { a.pose = .peekEye }
     guard t >= 0.09 && beat < 5.23 else { return }
     let side: CGFloat = leftShoe ? -1 : 1
     let elapsed = t - 0.09

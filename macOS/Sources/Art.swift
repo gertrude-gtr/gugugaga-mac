@@ -6,62 +6,151 @@ struct Sprite {
   let w: Int
   let h: Int
   let alpha: [UInt8]
-  var aspect: CGFloat { CGFloat(w) / CGFloat(h) }
+  let aspect: CGFloat
+  var byteCount: Int { bitmap.bytesPerRow * h + alpha.count }
 
-  init(_ sheet: CGImage, _ rect: CGRect) {
+  init(_ sheet: CGImage, _ rect: CGRect, heightLimit: Int?) {
     let part = sheet.cropping(to: rect)!
-    w = part.width
-    h = part.height
+    aspect = CGFloat(part.width) / CGFloat(part.height)
+    h = min(part.height, heightLimit ?? part.height)
+    w = max(1, Int((CGFloat(h) * aspect).rounded()))
     let space = CGColorSpaceCreateDeviceRGB()
     let context = CGContext(
       data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.interpolationQuality = .high
     context.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
     let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
     // Low-opacity matte left by the sprite generator must not form a visible rectangle.
-    for i in stride(from: 0, to: w * h * 4, by: 4) where bytes[i + 3] <= 21 {
-      bytes[i] = 0
-      bytes[i + 1] = 0
-      bytes[i + 2] = 0
-      bytes[i + 3] = 0
+    var hits = [UInt8](repeating: 0, count: (w * h + 7) / 8)
+    for pixel in 0..<(w * h) {
+      let i = pixel * 4
+      if bytes[i + 3] <= 21 {
+        bytes[i] = 0
+        bytes[i + 1] = 0
+        bytes[i + 2] = 0
+        bytes[i + 3] = 0
+      } else if bytes[i + 3] > 50 {
+        hits[pixel >> 3] |= 1 << (pixel & 7)
+      }
     }
     bitmap = context.makeImage()!
-    alpha = stride(from: 3, to: w * h * 4, by: 4).map { bytes[$0] }
+    alpha = hits
   }
   func contains(x: CGFloat, y: CGFloat, mirrored: Bool) -> Bool {
     guard x >= 0, x < 1, y >= 0, y < 1 else { return false }
     let col = min(w - 1, Int(x * CGFloat(w)))
     let row = h - 1 - min(h - 1, Int(y * CGFloat(h)))
-    return alpha[row * w + (mirrored ? w - 1 - col : col)] > 50
+    let pixel = row * w + (mirrored ? w - 1 - col : col)
+    return alpha[pixel >> 3] & (1 << (pixel & 7)) != 0
   }
 }
 final class Atlas {
-  let snout: CGImage
+  let badge: CGImage
   func icon(width: CGFloat) -> NSImage {
     NSImage(
-      cgImage: snout,
-      size: NSSize(width: width, height: width * CGFloat(snout.height) / CGFloat(snout.width)))
+      cgImage: badge,
+      size: NSSize(width: width, height: width * CGFloat(badge.height) / CGFloat(badge.width)))
   }
+  // Decode related poses together so a step or blink never reloads the same PNG.
+  private struct Sheet {
+    let file: URL
+    let tiles: [(Pose, CGRect)]
+  }
+  private var sheets = [Int: Sheet]()
+  private var source = [Pose: Int]()
   private var sprites = [Pose: Sprite]()
-  subscript(_ pose: Pose) -> Sprite { sprites[pose]! }
-  init(_ dir: URL) {
-    let files = try! FileManager.default.contentsOfDirectory(
-      at: dir, includingPropertiesForKeys: nil)
-    let iconURL = files.first { $0.lastPathComponent.hasPrefix("13-") }!
-    snout = CGImageSourceCreateThumbnailAtIndex(
-      CGImageSourceCreateWithURL(iconURL as CFURL, nil)!, 0,
-      [
-        kCGImageSourceCreateThumbnailFromImageAlways: true,
-        kCGImageSourceThumbnailMaxPixelSize: 256,
-      ] as CFDictionary)!
-    func load(_ n: Int, _ tiles: [(Pose, Int, Int, Int, Int)]) {
-      let file = files.first { $0.lastPathComponent.hasPrefix(String(format: "%02d-", n)) }!
+  private var recency: [Int] = []
+  static let capacity = 14 * 1024 * 1024
+  private(set) var cachedBytes = 0
+  private(set) var pixelHeight: Int?
+
+  func resize(to pixels: Int) {
+    guard pixels != pixelHeight else { return }
+    clear()
+    pixelHeight = pixels
+  }
+
+  func clear() {
+    sprites.removeAll()
+    recency.removeAll()
+    cachedBytes = 0
+  }
+
+  private func limit(for pose: Pose) -> Int? {
+    guard let pixelHeight else { return nil }  // Full detail for the offline video renderer.
+    let factor: Double
+    switch pose {
+    case .peek: factor = 1.92
+    case .pigLook, .pigChin, .pigCheek, .pig: factor = 1.16
+    case .looseShoe: factor = 0.14
+    case .kick: factor = 1.01
+    default: factor = 1
+    }
+    return max(1, Int(ceil(Double(pixelHeight) * factor)))
+  }
+
+  subscript(_ pose: Pose) -> Sprite {
+    let id = source[pose]!
+    if recency.last != id {
+      recency.removeAll { $0 == id }
+      recency.append(id)
+    }
+    if let sprite = sprites[pose] { return sprite }
+    let sheet = sheets[id]!
+    autoreleasepool {
       let image = CGImageSourceCreateImageAtIndex(
-        CGImageSourceCreateWithURL(file as CFURL, nil)!, 0, nil)!
-      for (pose, x, y, w, h) in tiles {
-        sprites[pose] = Sprite(image, CGRect(x: x, y: y, width: w, height: h))
+        CGImageSourceCreateWithURL(sheet.file as CFURL, nil)!, 0, nil)!
+      for (key, rect) in sheet.tiles {
+        let sprite = Sprite(image, rect, heightLimit: limit(for: key))
+        sprites[key] = sprite
+        cachedBytes += sprite.byteCount
       }
     }
+    while pixelHeight != nil && cachedBytes > Self.capacity && recency.count > 1 {
+      let oldest = recency.removeFirst()
+      for (key, _) in sheets[oldest]!.tiles {
+        if let item = sprites.removeValue(forKey: key) { cachedBytes -= item.byteCount }
+      }
+    }
+    return sprites[pose]!
+  }
+
+  init(_ dir: URL, pixelHeight: Int? = nil, kind: PetKind = .baby) {
+    self.pixelHeight = pixelHeight
+    let files = try! FileManager.default.contentsOfDirectory(
+      at: dir, includingPropertiesForKeys: nil)
+    if kind == .penguin {
+      badge = Penguin.icon(in: dir)
+    } else {
+      let iconURL = files.first { $0.lastPathComponent.hasPrefix("13-") }!
+      badge = CGImageSourceCreateThumbnailAtIndex(
+        CGImageSourceCreateWithURL(iconURL as CFURL, nil)!, 0,
+        [
+          kCGImageSourceCreateThumbnailFromImageAlways: true,
+          kCGImageSourceThumbnailMaxPixelSize: 256,
+        ] as CFDictionary)!
+    }
+    func load(_ n: Int, _ tiles: [(Pose, Int, Int, Int, Int)]) {
+      let file =
+        kind == .penguin
+        ? dir.appendingPathComponent("\(n).png")
+        : files.first { $0.lastPathComponent.hasPrefix(String(format: "%02d-", n)) }!
+      sheets[n] = Sheet(
+        file: file,
+        tiles: tiles.map { pose, x, y, w, h in
+          assert(source[pose] == nil)
+          source[pose] = n
+          return (pose, CGRect(x: x, y: y, width: w, height: h))
+        })
+    }
+    switch kind {
+    case .penguin: Penguin.sheets(load)
+    case .baby: Self.babySheets(load)
+    }
+    assert(Set(source.keys) == Set(kind.poses))
+  }
+  private static func babySheets(_ load: (Int, [(Pose, Int, Int, Int, Int)]) -> Void) {
     load(2, [(.thief, 170, 3, 443, 775), (.phone, 699, 3, 526, 775)])
     load(3, [(.peek, 0, 0, 1254, 1254)])
     load(4, [(.hiding, 177, 2, 808, 1252)])
@@ -147,7 +236,6 @@ final class Atlas {
         (.twitch, 61, 516, 280, 502), (.inhale, 427, 516, 300, 502), (.achoo, 817, 516, 280, 502),
         (.sniff, 1197, 516, 280, 502),
       ])
-    assert(sprites.count == Pose.allCases.count)
   }
 }
 
@@ -189,45 +277,93 @@ final class PetView: NSView {
       x: 0.5 + delta.x / (shoe.height * sprite.aspect),
       y: 0.5 + delta.y / shoe.height, mirrored: look.flip)
   }
-  func paint(_ next: Look, floor: CGFloat) {
+  // Keep the panel still while the pet moves inside it. Core Animation can move
+  // the existing textures without asking AppKit to redraw or resize the window.
+  private let bodyLayer = CALayer()
+  private let shoeLayer = CALayer()
+  override init(frame frameRect: NSRect) {
+    super.init(frame: frameRect)
+    let root = CALayer()
+    root.masksToBounds = true
+    root.addSublayer(bodyLayer)
+    root.addSublayer(shoeLayer)
+    layer = root
+    wantsLayer = true
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  func releasePose() {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    bodyLayer.contents = nil
+    shoeLayer.contents = nil
+    look = nil
+    CATransaction.commit()
+  }
+
+  private func place(
+    _ layer: CALayer, sprite: Sprite, rect: CGRect, origin: CGPoint, flip: Bool, angle: CGFloat = 0
+  ) {
+    layer.contents = sprite.bitmap
+    layer.bounds = CGRect(origin: .zero, size: rect.size)
+    layer.position = CGPoint(x: rect.midX - origin.x, y: rect.midY - origin.y)
+    layer.setAffineTransform(
+      CGAffineTransform(rotationAngle: angle).scaledBy(x: flip ? -1 : 1, y: 1))
+  }
+
+  func paint(_ next: Look, bounds: CGRect, height: CGFloat) {
     guard let window else { return }
     var adjusted = next
     adjusted.x = next.x.rounded()
     adjusted.y = next.y.rounded()
-    if look == adjusted && window.frame.minY >= floor { return }
+    let frame = window.frame
+    if look == adjusted && frame.minY >= bounds.minY { return }
     let body = atlas.bodyRect(adjusted)
-    var frame = body
+    var visible = body
     if let shoe = adjusted.shoe {
-      // Include the spinning corners but leave transparent pixels click-through.
-      let r = ceil(hypot(atlas[.looseShoe].aspect, 1) * shoe.height / 2)
-      frame = frame.union(
-        CGRect(x: shoe.center.x - r, y: shoe.center.y - r, width: 2 * r, height: 2 * r))
+      let radius = ceil(hypot(atlas[.looseShoe].aspect, 1) * shoe.height / 2)
+      visible = visible.union(
+        CGRect(
+          x: shoe.center.x - radius, y: shoe.center.y - radius,
+          width: 2 * radius, height: 2 * radius))
     }
-    frame = frame.integral
-    let bottom = max(floor, frame.minY)
-    frame = CGRect(
-      x: frame.minX, y: bottom, width: frame.width, height: max(1, frame.maxY - bottom))
-    let repaint =
-      look?.pose != adjusted.pose || look?.flip != adjusted.flip || look?.size != adjusted.size
-      || look?.shoe != nil || adjusted.shoe != nil || frame.size != window.frame.size
-      || body.minY < floor
-    look = adjusted
-    if window.frame != frame {
-      if window.frame.size == frame.size {
-        window.setFrameOrigin(frame.origin)
+    let width = ceil(max(height * 1.56, visible.width + 2))
+    let panelHeight = ceil(max(height * 1.40, visible.height + 2))
+    // A close-up slides behind the bottom of the desktop. Clip it in the
+    // same panel for the entire slide rather than resizing once per frame.
+    let floor = bounds.minY
+    let bottom = max(floor, visible.minY)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
+    if frame.width != width || frame.height != panelHeight || frame.minY < floor
+      || visible.minX < frame.minX || visible.maxX > frame.maxX
+      || bottom < frame.minY || visible.maxY > frame.maxY
+    {
+      let x = (visible.midX - width / 2).rounded()
+      let y = max(floor, (visible.midY - panelHeight / 2).rounded(.down))
+      let rect = CGRect(x: x, y: y, width: width, height: panelHeight)
+      if rect.size == frame.size {
+        window.setFrameOrigin(rect.origin)
       } else {
-        window.setFrame(frame, display: false)
+        window.setFrame(rect, display: false)
       }
     }
-    if repaint { needsDisplay = true }
-  }
-  override func draw(_ dirtyRect: NSRect) {
-    guard let ctx = NSGraphicsContext.current?.cgContext, let window, let look else { return }
-    ctx.clear(bounds)
-    ctx.saveGState()
-    ctx.translateBy(x: -window.frame.minX, y: -window.frame.minY)
-    atlas.paint(look, in: ctx)
-    ctx.restoreGState()
+    let origin = window.frame.origin
+    place(bodyLayer, sprite: atlas[adjusted.pose], rect: body, origin: origin, flip: adjusted.flip)
+    if let shoe = adjusted.shoe {
+      let sprite = atlas[.looseShoe]
+      let size = CGSize(width: sprite.aspect * shoe.height, height: shoe.height)
+      let rect = CGRect(
+        x: shoe.center.x - size.width / 2, y: shoe.center.y - size.height / 2,
+        width: size.width, height: size.height)
+      place(
+        shoeLayer, sprite: sprite, rect: rect, origin: origin, flip: adjusted.flip,
+        angle: shoe.angle)
+    } else if look?.shoe != nil {
+      shoeLayer.contents = nil
+    }
+    look = adjusted
   }
 }
 

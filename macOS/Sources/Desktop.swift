@@ -11,7 +11,7 @@ struct Desktop {
   static func scan(on screen: NSScreen, testWindow: Int?) -> Desktop {
     guard
       let rows = CGWindowListCopyWindowInfo(
-        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [NSDictionary]
     else { return Desktop() }
     let top = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
     var desktop = Desktop()
@@ -28,10 +28,9 @@ struct Desktop {
       else { continue }
       let box = cocoaRect(rect, primaryTop: top)
       guard box.intersection(screen.frame).width > 110 else { continue }
-      if desktop.windows.isEmpty && box.contains(screen.frame.insetBy(dx: 1, dy: 1)) {
-        desktop.fullscreen = true
-      }
+      desktop.fullscreen = box.contains(screen.frame.insetBy(dx: 1, dy: 1))
       desktop.windows.append(Ledge(id: id, box: box))
+      break  // Only the front window on this display can be used.
     }
     return desktop
   }

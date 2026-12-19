@@ -7,10 +7,17 @@ import AppKit
   static func main() throws {
     let width = 960
     let height = 600
-    let atlas = Atlas(URL(fileURLWithPath: "../造型素材", isDirectory: true))
-    let area = CGRect(x: 0, y: 68, width: width, height: height - 68)
-    let pet = Pet(bounds: area, size: 293)
-    pet.point.x = 425
+    let penguin = CommandLine.arguments.contains("--penguin")
+    let kind: PetKind = penguin ? .penguin : .baby
+    let atlas = Atlas(
+      URL(fileURLWithPath: penguin ? "Penguin" : "../造型素材", isDirectory: true),
+      pixelHeight: penguin ? 384 : nil, kind: kind)
+    let mischief = !penguin && CommandLine.arguments.contains("--mischief")
+    let floor = mischief ? 118 : 68
+    let area = CGRect(x: 0, y: floor, width: width, height: height - floor)
+    let pet = Pet(bounds: area, size: penguin ? 247 : (mischief ? 306 : 293), kind: kind)
+    pet.point.x = mischief ? 247 : 425
+    if mischief { pet.memory.mischief = 0.82 }
     let url = URL(fileURLWithPath: CommandLine.arguments[1])
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
     let input = AVAssetWriterInput(
@@ -43,7 +50,8 @@ import AppKit
       let p = max(0, min(1, f))
       return p * p * (3 - 2 * p)
     }
-    for i in 0..<1464 {
+    let tapFrame = penguin ? 519 : (mischief ? 235 : 1300)
+    for i in 0..<(penguin ? 1590 : (mischief ? 438 : 1464)) {
       while !input.isReadyForMoreMediaData {
         if let err = writer.error { throw err }
         Thread.sleep(forTimeInterval: 0.003)
@@ -62,15 +70,50 @@ import AppKit
           sky, start: CGPoint(x: 260, y: 600), end: CGPoint(x: 460, y: 0),
           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         let t = Double(i) / 60
-        let box = CGRect(x: 190, y: 87 - 340 * ease((t - 1.0) / 0.46), width: 616, height: 217)
-        let window = Ledge(id: 1, box: box)
-        if i == 0 { pet.perch(Climb(ledge: window, side: -1), at: 425) }
-        if i == 60 { pet.updateWindows([]) }
-        if i == 462 { pet.perform(.nose) }
-        if i == 684 { pet.perform(.peekaboo) }
-        if i == 936 { pet.perform(.sneeze) }
-        if i == 1170 { pet.perform(.tumble) }
-        if i == 1300 { pet.touch(head: true) }
+        var box = CGRect.zero
+        let pointer: CGPoint
+        if penguin {
+          let k = ease((t - 7.78) / 0.69) - ease((t - 8.85) / 0.6)
+          pointer = CGPoint(x: 1020 - 667 * k, y: 365 - 132 * k)
+          box = CGRect(
+            x: 185 + 78 * (1 - ease((t - 1.3) / 1.25)), y: 88 - 340 * ease((t - 5.85) / 0.52),
+            width: 607, height: 215)
+          let window = Ledge(id: 1, box: box)
+          if i == 0 { pet.perch(Climb(ledge: window, side: -1), at: 428) }
+          if i < 351 { pet.updateWindows([window]) }
+          if i == 351 {
+            precondition(pet.mode == .sit && pet.look.pose == .loaf)
+            pet.updateWindows([])
+          }
+          if i == 658 { pet.request(.snack) }
+          if i == 886 { pet.request(.slide) }
+          if i == 1069 { pet.request(.chill) }
+        } else if mischief {
+          // Use the real hover decision and tap handler, without touching the system cursor.
+          let enter = ease((t - 0.2) / 0.46)
+          let chase = ease((t - 3.12) / 0.68)
+          let leave = ease((t - 4.15) / 0.46)
+          pointer = CGPoint(
+            x: -60 + 183 * enter + 590 * chase + 285 * leave,
+            y: 465 - 175 * enter + 108 * sin(.pi * chase) + 142 * leave)
+          pet.observePointer(pointer, elapsed: 1 / 60)
+        } else {
+          let k = ease((t - 20.6) / 0.97) - ease((t - 21.83) / 0.57)
+          pointer = CGPoint(x: 1000 - 482 * k, y: 437 - 145 * k)
+          box = CGRect(x: 190, y: 87 - 340 * ease((t - 1.0) / 0.46), width: 616, height: 217)
+          let window = Ledge(id: 1, box: box)
+          if i == 0 { pet.perch(Climb(ledge: window, side: -1), at: 425) }
+          if i == 60 { pet.updateWindows([]) }
+          if i == 462 { pet.perform(.nose) }
+          if i == 684 { pet.perform(.peekaboo) }
+          if i == 936 { pet.perform(.sneeze) }
+          if i == 1170 { pet.perform(.tumble) }
+        }
+        if i == tapFrame {
+          if penguin { precondition(pet.needsComfort) }
+          pet.touch(head: !mischief)
+          if mischief { precondition(pet.mode == .act(.busted)) }
+        }
         pet.tick(1.0 / 60)
         let a = pet.look
         func dot(_ p: CGPoint, _ radius: CGFloat, _ color: CGColor) {
@@ -93,7 +136,7 @@ import AppKit
           let center = CGPoint(x: box.midX, y: box.midY - 19)
           ctx.interpolationQuality = .high
           ctx.draw(
-            atlas.snout, in: CGRect(x: center.x - 35, y: center.y - 22, width: 70, height: 45))
+            atlas.badge, in: CGRect(x: center.x - 35, y: center.y - 22, width: 70, height: 45))
         }
         if a.pose != .peek && pet.point.y < area.minY + 55 {
           ctx.saveGState()
@@ -109,11 +152,10 @@ import AppKit
           ctx.restoreGState()
         }
         atlas.paint(a, in: ctx)
-        if t > 20.6 && t < 22.4 {
-          let k = ease((t - 20.6) / 0.97) - ease((t - 21.83) / 0.57)
+        if mischief || (penguin ? (t > 7.78 && t < 9.48) : (t > 20.6 && t < 22.4)) {
           ctx.saveGState()
-          ctx.translateBy(x: 1000 - 482 * k, y: 437 - 145 * k)
-          let tap = (t - Double(1300) / 60) / 0.33
+          ctx.translateBy(x: pointer.x, y: pointer.y)
+          let tap = (t - Double(tapFrame) / 60) / 0.33
           if tap >= 0 && tap < 1 {
             ctx.setStrokeColor(c(0xffffff, 1 - tap))
             ctx.setLineWidth(3.5)

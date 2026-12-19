@@ -3,6 +3,8 @@ import Foundation
 
 @main struct Behavior {
   static func main() throws {
+    try Lightweight.check()
+    try CharacterTests.check()
     let voices = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
       .appendingPathComponent("Voice")
     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -45,13 +47,15 @@ import Foundation
         }
         return heard
       }
-      for gag in Gag.allCases { assert(lines(gag).count == 1) }
+      for gag in PetKind.baby.acts { assert(lines(gag).count == 1) }
       assert(lines(.tumble) == [.upset])
       assert(lines(.tumble, comfort: 0.15) == [.relieved])
       assert(lines(.tumble, comfort: 1.6) == [.upset, .relieved])
       assert(lines(.phone) == [.question])
       assert(lines(.sulk) == [.grumpy])
-      print("PASS · 10 timed voice cues and early/late comfort at \(Int(hz)) Hz")
+      print(
+        "PASS · \(PetKind.baby.acts.count) timed voice cues and early/late comfort at \(Int(hz)) Hz"
+      )
       func collect(_ gag: Gag) -> [Pose] {
         demo.perform(gag)
         var out = [Pose]()
@@ -79,6 +83,12 @@ import Foundation
         collect(.nose) == [.calm, .hand, .lip, .nose, .caught, .nose, .caught, .lip, .hand, .calm])
       assert(collect(.sneeze).filter { $0 == .achoo }.count == 2)
       assert(collect(.peekaboo).filter { $0 == .spy }.count == 2)
+      assert(
+        collect(.busted) == [
+          .caught, .lid, .calm, .glance, .cheeks, .cover, .spy, .cover, .cheeks, .tongue, .grin,
+          .smirk,
+        ])
+      assert(lines(.busted) == [.cheeky])
       for height: CGFloat in [108, 144, 192] {
         for x in [frame.minX, frame.maxX] {
           let child = Pet(bounds: frame, size: height)
@@ -159,7 +169,8 @@ import Foundation
       }
       assert(climb.count == 8 && demo.mode == .sit)
       print(
-        "PASS · \(Int(hz)) Hz, \(Pose.allCases.count) poses, gait, climb, gestures and handoffs")
+        "PASS · \(Int(hz)) Hz, \(PetKind.baby.poses.count) poses, gait, climb, gestures and handoffs"
+      )
     }
     let pet = Pet(bounds: frame, size: 144)
     func advance(_ frames: Int) { for _ in 0..<frames { pet.tick(1.0 / 60) } }

@@ -17,12 +17,18 @@ extension Companion {
       }
       guard pet.mode == .sit && panel.isVisible else { fail("Not seated") }
       let y = pet.point.y
+      let top = demo.frame.maxY
       demo.setFrameOrigin(CGPoint(x: demo.frame.minX + 12, y: demo.frame.minY - 16))
       afterUpdate { [self] in
         refresh()
-        guard abs(pet.point.y - y + 16) < 2 else {
-          fail("Follow: \(pet.mode) y=\(pet.point.y) previous y=\(y)")
+        // Verify the actual AppKit displacement, even when the OS adjusts the requested frame.
+        let change = demo.frame.maxY - top
+        guard change < -8, pet.mode == .sit, abs(pet.point.y - y - change) < 1.1 else {
+          fail(
+            "Follow: \(pet.mode) pet=\(pet.point.y - y) window=\(change) top=\(top) ledge=\(plan.ledge.box.maxY)"
+          )
         }
+        print("PASS · window moved \(change) pt, pet followed \(pet.point.y - y) pt")
         demo.orderOut(nil)
         afterUpdate { [self] in
           refresh()
@@ -32,6 +38,7 @@ extension Companion {
             pet.tick(1.0 / 60)
             draw()
             if !testedShoe, pet.t > 1.4, let shoe = pet.look.shoe {
+              checkComposition()
               guard view.containsScreenPoint(shoe.center) else { fail("Shoe does not register") }
               let gap = CGPoint(x: (pet.point.x + 3 * shoe.center.x) / 4, y: shoe.center.y)
               guard !view.containsScreenPoint(gap) else { fail("Gap swallows clicks") }
@@ -42,24 +49,201 @@ extension Companion {
             }
           }
           guard testedShoe && pet.mode == .idle else { fail("Not on ground") }
-          guard view.containsScreenPoint(CGPoint(x: panel.frame.midX, y: panel.frame.midY)) else {
+          guard view.containsScreenPoint(CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.54))
+          else {
             fail("Centre not clickable")
           }
           guard !view.containsScreenPoint(CGPoint(x: panel.frame.minX + 1, y: panel.frame.minY + 1))
           else { fail("Corner hit") }
-          for gag in Gag.allCases {
+          for gag in PetKind.baby.acts {
             pet.perform(gag)
+            var checked = false
             for _ in 0..<300 where pet.mode != .idle {
               pet.tick(1.0 / 30)
               draw()
+              if !checked && (gag == .pig ? pet.t > 2.86 : pet.t > 0.51) {
+                checkComposition()
+                checked = true
+              }
             }
             guard pet.mode == .idle else { fail("stuck in \(gag)") }
           }
-          print("PASS · AppKit, shoe, click-through, comfort, windows, \(Gag.allCases.count) gags")
+          print(
+            "PASS · AppKit, shoe, click-through, comfort, windows, \(PetKind.baby.acts.count) gags")
+          checkMenus()
           NSApp.terminate(nil)
         }
       }
     }
+  }
+  // Compare the composited layer pixels against the same artwork rendered by
+  // the offline video path. Both buffers contain only our own pet.
+  private func checkComposition() {
+    let frame = panel.frame
+    let width = Int(frame.width)
+    let height = Int(frame.height)
+    func pixels(_ draw: (CGContext) -> Void) -> [UInt8] {
+      let ctx = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 4 * width,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+      draw(ctx)
+      return Array(
+        UnsafeBufferPointer(
+          start: ctx.data!.assumingMemoryBound(to: UInt8.self),
+          count: width * height * 4))
+    }
+    var look = pet.look
+    look.x = look.x.rounded()
+    look.y = look.y.rounded()
+    let actual = pixels { view.layer!.render(in: $0) }
+    let expected = pixels { ctx in
+      ctx.translateBy(x: -frame.minX, y: -frame.minY)
+      view.atlas.paint(look, in: ctx)
+    }
+    var area = 0
+    var error = 0
+    for index in stride(from: 0, to: expected.count, by: 4) {
+      if expected[index + 3] > 50 { area += 1 }
+      if abs(Int(expected[index + 3]) - Int(actual[index + 3])) > 80
+        || abs(Int(expected[index]) - Int(actual[index])) > 80
+      {
+        error += 1
+      }
+    }
+    guard area > 200 && error * 12 < area else {
+      fail("Layer composition for \(look.pose): \(error) mismatched pixels, area \(area)")
+    }
+  }
+  private func checkMenus() {
+    func select(_ title: String, in submenu: String? = nil) {
+      let menu = NSMenu()
+      fill(menu)
+      guard menu.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5 else {
+        fail("Missing habit summary")
+      }
+      let choices = submenu.flatMap { menu.item(withTitle: $0)?.submenu } ?? menu
+      guard let command = choices.item(withTitle: title) as? MenuCommand else { fail(title) }
+      command.runCommand()
+    }
+    for size in [192, 108, 144] {
+      select("\(size) pt", in: "桌宠大小")
+      guard pet.h == CGFloat(size), view.atlas.pixelHeight == pixelHeight,
+        view.containsScreenPoint(CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.54))
+      else { fail("Hit region after resize") }
+      checkComposition()
+    }
+    select("暂停活动")
+    let time = pet.clock
+    step()
+    guard paused && time == pet.clock else { fail("Pause") }
+    select("继续活动")
+    select("鼠标穿透")
+    guard pass && panel.ignoresMouseEvents else { fail("Pass-through") }
+    select("鼠标穿透")
+    select("暂时隐藏")
+    guard hidden && !panel.isVisible && ticker == nil && view.atlas.cachedBytes == 0 else {
+      fail("Hidden timer or sprites")
+    }
+    select("显示咕咕嘎嘎")
+    guard playing && panel.isVisible && ticker?.isValid == true else { fail("Resume") }
+    select("调皮一点")
+    guard !pet.playful else { fail("Calm setting") }
+    select("调皮一点")
+    select(Gag.steal.rawValue, in: "表演一下")
+    for _ in 0..<170 { pet.tick(1 / 60) }
+    draw()
+    let tap = CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.56)
+    guard view.containsScreenPoint(tap) else { fail("Hiding pose cannot be tapped") }
+    press(tap)
+    release(tap)
+    guard pet.mode == .act(.busted) && pet.look.pose == .caught else { fail("Missed catch") }
+    checkComposition()
+    print("PASS · playful toggle and catching the cursor thief")
+    guard !allowAutoRide && ride == nil else { fail("Pointer play must be opt-in") }
+    select("抢一次（15 秒内点她）", in: "真抢鼠标")
+    guard armedUntil > now && pet.mode == .idle else { fail("Not armed for one click") }
+    let point = CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.65)
+    press(point)
+    release(point)
+    guard ride != nil && pet.realPointerAct && armedUntil == 0 else { fail("No real pointer act") }
+    for _ in 0..<98 { pet.tick(1 / 60) }
+    draw()
+    checkComposition()
+    // Smoke tests always exercise a dry run; no system cursor calls.
+    _ = updateRide()
+    guard ride == nil else { fail("Test must never move the cursor") }
+    select("允许她主动抢（本次运行）", in: "真抢鼠标")
+    guard allowAutoRide else { fail("Auto ride switch") }
+    select("允许她主动抢（本次运行）", in: "真抢鼠标")
+    select(Gag.steal.rawValue, in: "表演一下")
+    guard !pet.realPointerAct && !allowAutoRide else { fail("Normal trick must remain a prop") }
+    select("抢一次（15 秒内点她）", in: "真抢鼠标")
+    select("暂停活动")
+    guard armedUntil == 0 && ride == nil else { fail("Pause did not cancel pointer play") }
+    select("继续活动")
+    print("PASS · single click, dry-run pointer act, cancel, opt-in and regular trick")
+    select(Gag.phone.rawValue, in: "表演一下")
+    guard pet.mode == .act(.phone) && pet.memory.habits.bias(for: .phone) > 0 else {
+      fail("Requested gag feedback")
+    }
+    print("PASS · sizes, pause, pass-through, hide, resume and preferences")
+    select("允许她主动抢（本次运行）", in: "真抢鼠标")
+    select("抢一次（15 秒内点她）", in: "真抢鼠标")
+    let released = { [weak oldAtlas = view.atlas, weak oldPet = pet] in
+      oldAtlas == nil && oldPet == nil
+    }
+    let oldPanel = panel
+    let oldBias = pet.memory.habits.bias(for: .phone)
+    select("嘎嘎企鹅", in: "切换桌宠")
+    guard pet.kind == .penguin && released(),
+      panel === oldPanel, ride == nil && armedUntil == 0 && !allowAutoRide,
+      pet.memory.habits.bias(for: .phone) == 0,
+      pet.mode == .act(.flap)
+    else { fail("Character switch retained old resources or crossed settings") }
+    for gag in pet.kind.acts {
+      select(gag.rawValue, in: "表演一下")
+      let count = gag == .tumble ? 84 : 30
+      for _ in 0..<count {
+        pet.tick(1 / 30)
+        draw()
+      }
+      checkComposition()
+    }
+    select("摔个屁股墩", in: "表演一下")
+    for _ in 0..<180 where !(pet.needsComfort && pet.t > 1.2) { pet.tick(1 / 60) }
+    draw()
+    guard let lost = pet.look.shoe, view.containsScreenPoint(lost.center) else {
+      fail("Penguin flipper")
+    }
+    press(lost.center)
+    release(lost.center)
+    guard pet.look.pose == .wipe else { fail("Flipper tap failed to comfort") }
+    select("戴耳机摸鱼", in: "表演一下")
+    for _ in 0..<151 { pet.tick(1 / 30) }
+    draw()
+    guard pet.look.pose == .loaf else { fail("Resting penguin") }
+    checkComposition()
+    print("PASS · plush penguin, flipper click, headphones and resting pose")
+    let bias = pet.memory.habits.bias(for: .snack)
+    guard bias > 0 else { fail("Missing penguin feedback") }
+    select("暂停活动")
+    select("咕咕宝宝", in: "切换桌宠")
+    guard paused, pet.kind == .baby, pet.memory.habits.bias(for: .phone) == oldBias,
+      pet.memory.habits.bias(for: .snack) == 0
+    else { fail("Baby memory not restored") }
+    select("继续活动")
+    select("暂时隐藏")
+    select("嘎嘎企鹅", in: "切换桌宠")
+    guard hidden, !panel.isVisible, ticker == nil, view.atlas.cachedBytes == 0,
+      pet.memory.habits.bias(for: .snack) == bias
+    else { fail("Hidden switch or penguin feedback") }
+    select("显示咕咕嘎嘎")
+    guard panel.isVisible, pet.kind == .penguin else { fail("Penguin resume") }
+    checkComposition()
+    print(
+      "PASS · one panel, old atlas released, separate memories, switch while armed/paused/hidden")
+
   }
   private func afterUpdate(_ block: @escaping () -> Void) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: block)

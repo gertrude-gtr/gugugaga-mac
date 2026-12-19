@@ -1,5 +1,5 @@
-import AppKit
 import AVFAudio
+import AppKit
 import UniformTypeIdentifiers
 
 final class VoicePicker: NSObject {
@@ -24,21 +24,27 @@ final class VoicePicker: NSObject {
     preview?.stop()
     do {
       preview = try AVAudioPlayer(data: selected())
-      if preview?.play() == true { errorLabel.stringValue = "" }
-      else { errorLabel.stringValue = "无法播放，请检查音频输出。" }
+      if preview?.play() == true {
+        errorLabel.stringValue = ""
+      } else {
+        errorLabel.stringValue = "无法播放，请检查音频输出。"
+      }
     } catch { errorLabel.stringValue = error.localizedDescription }
   }
 
-  func choose() throws -> Bool {
+  func choose(for name: String, destination: URL) throws -> Bool {
     defer { preview?.stop() }
     let alert = NSAlert()
-    alert.messageText = "选一句「咕咕嘎嘎」"
-    alert.informativeText = String(format: "录音共 %.3f 秒。选取最长 1.6 秒，所有动作都将直接播放这一句。仅保存在这台 Mac 上。", clip.duration)
+    alert.messageText = "给\(name)选一句「咕咕嘎嘎」"
+    alert.informativeText = String(
+      format: "录音共 %.3f 秒。选取最长 1.6 秒，所有动作都将直接播放这一句。仅保存在这台 Mac 上。", clip.duration)
     alert.addButton(withTitle: "使用这句")
     alert.addButton(withTitle: "取消")
     let test = NSButton(title: "试听", target: self, action: #selector(listen))
-    let row = NSStackView(views: [NSTextField(labelWithString: "从"), start,
-      NSTextField(labelWithString: "到"), end, NSTextField(labelWithString: "秒"), test])
+    let row = NSStackView(views: [
+      NSTextField(labelWithString: "从"), start,
+      NSTextField(labelWithString: "到"), end, NSTextField(labelWithString: "秒"), test,
+    ])
     for field in [start, end] { field.widthAnchor.constraint(equalToConstant: 72).isActive = true }
     start.setAccessibilityLabel("开始秒数")
     end.setAccessibilityLabel("结束秒数")
@@ -51,7 +57,7 @@ final class VoicePicker: NSObject {
     alert.accessoryView = stack
     while alert.runModal() == .alertFirstButtonReturn {
       do {
-        try VoiceClip.save(selected())
+        try VoiceClip.save(selected(), to: destination)
         return true
       } catch let error as VoiceClip.ClipError {
         errorLabel.stringValue = error.localizedDescription

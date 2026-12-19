@@ -16,7 +16,12 @@ final class MenuCommand: NSMenuItem {
 
 final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   let testing = CommandLine.arguments.contains("--smoke-test")
-  let prefs = UserDefaults.standard
+  // A smoke run must never change the user's selected character or voice.
+  private let smokeSuite = "gugu.test." + UUID().uuidString
+  private lazy var prefs = testing ? UserDefaults(suiteName: smokeSuite)! : .standard
+  private lazy var store = PetStore(prefs: prefs)
+  private var voiceURL: URL { pet.kind.recording(beside: VoiceClip.personalURL) }
+  private var voiceKey: String { pet.kind.key("personalVoice") }
   var pet: Pet!
   let view = PetView(frame: NSRect(x: 0, y: 0, width: 110, height: 144))
   var panel: PetPanel!
@@ -28,18 +33,25 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   var startMouse: CGPoint?, anchor = CGPoint.zero, lastMouse = CGPoint.zero
   var lastDrag = 0.0, speed: CGFloat = 0
   var pass = false, paused = false, hidden = false, covered = false
+  // Live pointer play is opt-in for this launch only. Never store pointer positions.
+  var allowAutoRide = false, fullscreen = false
+  var armedUntil = 0.0
+  var ride: PointerRide?
   var quiet = true, hideFull = true, started = false
   var sound: Cues?
   var customVoice: Bool {
-    !testing && prefs.bool(forKey: "personalVoice")
-      && FileManager.default.fileExists(atPath: VoiceClip.personalURL.path)
+    !testing && prefs.bool(forKey: voiceKey)
+      && FileManager.default.fileExists(atPath: voiceURL.path)
   }
   private func speak(_ line: VoiceLine) {
     guard !quiet && playing else { return }
     if sound == nil, let url = Bundle.main.resourceURL {
-      sound = Cues(directory: url.appendingPathComponent("Voice"),
-                   customURL: customVoice ? VoiceClip.personalURL : nil)
-      if customVoice && sound?.hasPersonalVoice != true { prefs.set(false, forKey: "personalVoice") }
+      sound = Cues(
+        directory: url.appendingPathComponent(pet.kind.voiceFolder),
+        customURL: customVoice ? voiceURL : nil)
+      if customVoice && sound?.hasPersonalVoice != true {
+        prefs.set(false, forKey: voiceKey)
+      }
     }
     sound?.play(line)
   }
@@ -47,7 +59,14 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
   }
   var playing: Bool { !paused && !hidden && !covered }
-  var scanDelay: Double { pet.route != nil ? 0.045 : 1.2 }
+  private var followUntil = 0.0
+  private var pressure: DispatchSourceMemoryPressure?
+  private var lastSleepTick = 0.0
+  var scanDelay: Double {
+    if covered || paused || pet.route == nil { return 1.25 }
+    return now < followUntil || NSEvent.pressedMouseButtons & 1 != 0 ? 0.045 : 0.25
+  }
+  var pixelHeight: Int { Int(ceil(pet.h * min(2, screen.backingScaleFactor))) }
   var now: Double { ProcessInfo.processInfo.systemUptime }
   func applicationDidFinishLaunching(_ notification: Notification) {
     guard let initial = NSScreen.main else {
@@ -55,21 +74,17 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return
     }
     screen = initial
-    var memory = Personality()
     let size = prefs.integer(forKey: "height")
-    if !testing, let data = prefs.data(forKey: "memory"),
-      let value = try? JSONDecoder().decode(Personality.self, from: data)
-    {
-      memory = value
-    }
-    memory.rest(since: Date())
-    pet = Pet(
-      bounds: screen.visibleFrame,
-      size: !testing && [108, 144, 192].contains(size) ? CGFloat(size) : 144, memory: memory)
-    pet.autoClimb = !prefs.bool(forKey: "noClimb")
+    pet = store.load(
+      store.selected, bounds: screen.visibleFrame,
+      size: [108, 144, 192].contains(size) ? CGFloat(size) : 144)
     hideFull = !prefs.bool(forKey: "showFull")
     quiet = !prefs.bool(forKey: "sounds")
-    view.atlas = Atlas(Bundle.main.resourceURL!.appendingPathComponent("Art"))
+    let monitor = DispatchSource.makeMemoryPressureSource(
+      eventMask: [.warning, .critical], queue: .main)
+    monitor.setEventHandler { [weak self] in self?.view.atlas.clear() }
+    monitor.resume()
+    pressure = monitor
     panel = PetPanel(
       contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
       defer: false)
@@ -93,8 +108,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return m
     }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.image = view.atlas.icon(width: 22)
-    item.button?.toolTip = "咕咕嘎嘎"
+    loadArt()
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
@@ -103,69 +117,141 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       quiet = true
       hideFull = false
     }
-    NSApp.applicationIconImage = NSImage(
-      cgImage: view.atlas[.grin].bitmap, size: NSSize(width: 90, height: 152))
     started = true
+    observeRideInterruptions()
     nextSave = now + 25
     refresh()
-    pet.perform(.happy)
+    pet.perform(pet.kind.greeting)
     draw()
     scheduleTicks()
     lastTime = now
     if testing { smokeTest() }
   }
+  private func loadArt() {
+    view.atlas = Atlas(
+      Bundle.main.resourceURL!.appendingPathComponent(pet.kind.artFolder),
+      pixelHeight: pixelHeight, kind: pet.kind)
+    item.button?.image = view.atlas.icon(width: 22)
+    item.button?.toolTip = "咕咕嘎嘎 · " + pet.kind.name
+    let icon = view.atlas[.grin]
+    NSApp.applicationIconImage = NSImage(
+      cgImage: icon.bitmap,
+      size: NSSize(width: 152 * icon.aspect, height: 152))
+    if hidden || covered { view.atlas.clear() }
+  }
+
+  private func switchPet(to kind: PetKind) {
+    guard kind != pet.kind else { return }
+    cancelPointerPlay()
+    allowAutoRide = false
+    startMouse = nil
+    sound?.stop()
+    sound = nil
+    save()
+    let x = pet.point.x
+    let height = pet.h
+    view.releasePose()
+    view.atlas.clear()
+    pet = store.load(kind, bounds: screen.visibleFrame, size: height)
+    pet.point.x = x
+    pet.reset(screen.visibleFrame)
+    loadArt()
+    demo?.close()
+    demo = nil
+    lastSleepTick = 0
+    followUntil = 0
+    if !hidden { refresh() }
+    if playing { pet.perform(kind.greeting) }
+    save()
+    lastTime = now
+    nextSave = now + 25
+    draw()
+    scheduleTicks()
+  }
+
+  private func characterMenu() -> NSMenuItem {
+    let root = NSMenuItem(title: "切换桌宠", action: nil, keyEquivalent: "")
+    let menu = NSMenu()
+    for kind in PetKind.allCases {
+      menu.addItem(
+        MenuCommand(kind.name, checked: pet.kind == kind) { [unowned self] in
+          switchPet(to: kind)
+        })
+    }
+    root.submenu = menu
+    return root
+  }
+
   func applicationDidChangeScreenParameters(_ notification: Notification) {
     guard started, let primary = NSScreen.main else { return }
+    cancelPointerPlay()
     screen =
       NSScreen.screens.first(where: {
         $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber == screenId
       }) ?? primary
     pet.reset(screen.visibleFrame)
+    updateScale()
     nextScan = 0
   }
+  private func updateScale() {
+    guard view.atlas.pixelHeight != pixelHeight else { return }
+    view.atlas.resize(to: pixelHeight)
+    view.releasePose()
+  }
   func save() {
-    guard started, !testing else { return }
-    pet.memory.saved = Date()
-    prefs.set(try? JSONEncoder().encode(pet.memory), forKey: "memory")
+    guard started else { return }
+    store.save(pet)
     prefs.set(Int(pet.h), forKey: "height")
-    prefs.set(!pet.autoClimb, forKey: "noClimb")
     prefs.set(!hideFull, forKey: "showFull")
     prefs.set(!quiet, forKey: "sounds")
   }
-  func applicationWillTerminate(_ n: Notification) { save() }
+  func applicationWillTerminate(_ n: Notification) {
+    if testing { prefs.removePersistentDomain(forName: smokeSuite) } else { save() }
+  }
   func refresh() {
     let demoID = demo.flatMap { $0.isVisible && !$0.isMiniaturized ? $0.windowNumber : nil }
     let result = Desktop.scan(on: screen, testWindow: demoID)
     if screen.visibleFrame != pet.bounds && startMouse == nil { pet.reset(screen.visibleFrame) }
-    let front = result.windows.first
-    let list = front.map { [$0] } ?? []
-    pet.updateWindows(list)
-    covered = hideFull && result.fullscreen && startMouse == nil
+    if let prior = pet.route?.ledge, let front = result.windows.first,
+      prior.id == front.id, prior.box != front.box
+    {
+      followUntil = now + 0.5
+    }
+    pet.updateWindows(result.windows)
+    fullscreen = result.fullscreen
+    if fullscreen { cancelPointerPlay() }
+    covered = hideFull && fullscreen && startMouse == nil
     nextScan = now + scanDelay
   }
-  func draw() {
+  func draw(pointer: CGPoint? = nil) {
     if !playing { sound?.stop() }
     if hidden || covered {
       if panel.isVisible { panel.orderOut(nil) }
       return
     }
-    view.paint(pet.look, floor: pet.bounds.minY)
+    view.paint(pet.look, bounds: pet.bounds, height: pet.h)
     if !panel.isVisible { panel.orderFrontRegardless() }
-    let ignores = pass || (startMouse == nil && !view.containsScreenPoint(NSEvent.mouseLocation))
+    updateHitTest(pointer ?? NSEvent.mouseLocation)
+  }
+  private func updateHitTest(_ pointer: CGPoint) {
+    let ignores = pass || (startMouse == nil && !view.containsScreenPoint(pointer))
     if panel.ignoresMouseEvents != ignores { panel.ignoresMouseEvents = ignores }
   }
-  private func scheduleTicks() {
-    let interval: TimeInterval
-    if hidden || covered {
-      interval = 0.25
-    } else if paused || pet.mode == .sleep {
-      interval = 1.0 / 20
-    } else if pet.mode == .idle || pet.mode == .sit {
-      interval = 1.0 / 30
-    } else {
-      interval = 1.0 / 60
+  func scheduleTicks() {
+    if hidden {
+      ticker?.invalidate()
+      ticker = nil
+      return
     }
-    if let ticker, abs(ticker.timeInterval - interval) < 0.0001 { return }
+    let interval: TimeInterval
+    if covered {
+      interval = 0.5
+    } else {
+      // An asleep pet still needs quick transparent pixel hit testing.
+      let pointerRate = pass ? 0.0 : (pet.nearMouse ? 30.0 : 12.0)
+      interval = 1.0 / max(pointerRate, paused ? 2 : pet.cadence)
+    }
+    if let ticker, ticker.isValid, abs(ticker.timeInterval - interval) < 0.0001 { return }
     ticker?.invalidate()
     let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.step() }
     timer.tolerance = interval * 0.08
@@ -175,30 +261,51 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func step() {
     defer { scheduleTicks() }
     let time = now
-    let dt = min(0.067, max(0, time - lastTime))
+    if time - lastTime > 2 { pet.syncTime(to: Date()) }
+    let elapsed = min(max(0.067, (ticker?.timeInterval ?? 0) * 1.5), max(0, time - lastTime))
     lastTime = time
+    let previousMode = pet.mode
+    let wasCovered = covered
     if !hidden && time >= nextScan { refresh() }
     if time >= nextSave {
       save()
       nextSave = time + 25
     }
+    if hidden || covered {
+      draw()
+      return
+    }
+    var p = NSEvent.mouseLocation
     if playing && (startMouse == nil || pet.mode == .carried) {
-      let p = NSEvent.mouseLocation
-      pet.mouseX = p.x
-      pet.nearMouse = hypot(p.x - pet.point.x, p.y - pet.point.y - pet.h * 0.6) < pet.h * 1.35
+      var dt = wasCovered || previousMode != pet.mode ? 0 : elapsed
+      if ride == nil { pet.observePointer(p, elapsed: dt) }
+      if pet.cadence == 2 {
+        lastSleepTick += dt
+        if lastSleepTick < 0.49 {
+          updateHitTest(p)
+          return
+        }
+        dt = lastSleepTick
+      }
+      lastSleepTick = 0
       let mode = pet.mode
       let before = pet.t
-      pet.tick(dt)
+      pet.tick(dt, waitingForClick: time < armedUntil)
       if pet.mode != mode {
         sound?.stop()
+        if mode == .idle && pet.mode == .act(.steal) && allowAutoRide && !pet.busy {
+          beginRide(at: p)
+        }
       } else if !quiet, let line = pet.voiceLine(since: before) {
         speak(line)
       }
+      if ride != nil { p = updateRide() }
     }
-    draw()
+    draw(pointer: p)
   }
   func press(_ p: CGPoint) {
     guard playing && !pass else { return }
+    ride = nil
     startMouse = p
     lastMouse = p
     lastDrag = now
@@ -208,17 +315,25 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func move(_ p: CGPoint) {
     guard let first = startMouse, pet.mode == .carried || hypot(p.x - first.x, p.y - first.y) > 4
     else { return }
-    if let other = NSScreen.screens.first(where: { $0.frame.contains(p) }) { screen = other }
+    if let other = NSScreen.screens.first(where: { $0.frame.contains(p) }), other != screen {
+      screen = other
+      updateScale()
+    }
     let time = now
     speed = (p.x - lastMouse.x) / max(0.01, time - lastDrag)
     lastMouse = p
     lastDrag = time
     if pet.mode != .carried { sound?.stop() }
+    armedUntil = 0
     pet.carry(to: CGPoint(x: p.x - anchor.x, y: p.y - anchor.y), on: screen.visibleFrame)
     draw()
   }
   func release(_ p: CGPoint) {
     guard startMouse != nil else { return }
+    defer {
+      lastTime = now
+      scheduleTicks()
+    }
     startMouse = nil
     if pet.mode == .carried {
       refresh()
@@ -230,6 +345,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       } else {
         pet.drop(horizontal: now - lastDrag < 0.09 ? speed * 0.35 : 0)
       }
+    } else if now < armedUntil && pet.mode == .idle && !fullscreen && view.containsScreenPoint(p) {
+      armedUntil = 0
+      pet.request(.steal)
+      beginRide(at: p)
     } else {
       let comfort = pet.needsComfort
       pet.touch(head: anchor.y > pet.h * 0.73)
@@ -244,17 +363,24 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
   func wake() {
+    cancelPointerPlay()
     sound?.stop()
+    pet.syncTime(to: Date())
     startMouse = nil
     hidden = false
     paused = false
     nextScan = 0
+    lastTime = now
+    scheduleTicks()
   }
   func showDemo() {
     wake()
     let window = DemoWindow(area: screen.visibleFrame, h: pet.h, icon: view.atlas.icon(width: 54))
     demo?.close()
     demo = window
+    // Don't sample a scaled presentation frame halfway through the system's
+    // window-opening animation during the movement regression test.
+    if testing { window.animationBehavior = .none }
     window.orderFrontRegardless()
     let ledge = Ledge(id: window.windowNumber, box: window.frame)
     if let plan = pet.bestRoute([ledge]) { pet.climb(plan) }
@@ -264,7 +390,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func usePersonalVoice(_ enabled: Bool) {
     sound?.stop()
     sound = nil
-    prefs.set(enabled, forKey: "personalVoice")
+    prefs.set(enabled, forKey: voiceKey)
     speak(.hello)
   }
   func selectVoiceFile() {
@@ -278,7 +404,9 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard picker.runModal() == .OK, let url = picker.url else { return }
     do {
       let clip = try VoiceClip(url)
-      if try VoicePicker(clip: clip).choose() { usePersonalVoice(true) }
+      if try VoicePicker(clip: clip).choose(for: pet.kind.name, destination: voiceURL) {
+        usePersonalVoice(true)
+      }
     } catch {
       NSAlert(error: error).runModal()
     }
@@ -286,24 +414,59 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func voiceMenu() -> NSMenuItem {
     let root = NSMenuItem(title: "音源", action: nil, keyEquivalent: "")
     let menu = NSMenu()
-    menu.addItem(MenuCommand("内置语气", checked: !customVoice) { [unowned self] in
-      usePersonalVoice(false)
-    })
-    if FileManager.default.fileExists(atPath: VoiceClip.personalURL.path) {
-      menu.addItem(MenuCommand("本地录音", checked: customVoice) { [unowned self] in
-        usePersonalVoice(true)
+    menu.addItem(
+      MenuCommand("内置语气", checked: !customVoice) { [unowned self] in
+        usePersonalVoice(false)
       })
+    if FileManager.default.fileExists(atPath: voiceURL.path) {
+      menu.addItem(
+        MenuCommand("本地录音", checked: customVoice) { [unowned self] in
+          usePersonalVoice(true)
+        })
     }
     menu.addItem(.separator())
     menu.addItem(MenuCommand("导入本地音源…") { [unowned self] in selectVoiceFile() })
     root.submenu = menu
     return root
   }
+  func habitsMenu() -> NSMenuItem {
+    let root = NSMenuItem(title: "她的小习惯", action: nil, keyEquivalent: "")
+    let menu = NSMenu()
+    let h = pet.memory.habits
+    let lines = [
+      "天生性格 · " + h.character, "常待的地方 · " + h.preferredSpot,
+      "最受欢迎 · " + (h.favorite?.rawValue ?? "还在观察"),
+    ]
+    for line in lines { menu.addItem(withTitle: line, action: nil, keyEquivalent: "") }
+    menu.addItem(.separator())
+    menu.addItem(
+      MenuCommand("重置性格与记忆…") { [unowned self] in
+        let alert = NSAlert()
+        alert.messageText = "重新认识\(pet.kind.name)？"
+        alert.informativeText = "只重置当前这只的性格、心情、互动记录和偏好。大小、音源和静音设置都会保留。此操作无法撤销。"
+        alert.addButton(withTitle: "取消")
+        alert.addButton(withTitle: "重置")
+        if alert.runModal() == .alertSecondButtonReturn {
+          pet.forgetInteractions()
+          save()
+        }
+      })
+    root.submenu = menu
+    return root
+  }
   func fill(_ m: NSMenu) {
     m.removeAllItems()
-    let status = pet.needsComfort ? "等你哄哄" : pet.memory.feeling
-    let info = NSMenuItem(title: "咕咕嘎嘎  ·  " + status, action: nil, keyEquivalent: "")
+    let status = pet.feeling
+    let info = NSMenuItem(title: pet.kind.name + "  ·  " + status, action: nil, keyEquivalent: "")
     m.addItem(info)
+    m.addItem(characterMenu())
+    m.addItem(habitsMenu())
+    m.addItem(pointerMenu())
+    m.addItem(
+      MenuCommand("调皮一点", checked: pet.playful) { [unowned self] in
+        pet.playful.toggle()
+        save()
+      })
     m.addItem(.separator())
     m.addItem(
       MenuCommand("爬到窗沿上") { [unowned self] in
@@ -321,11 +484,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let play = NSMenuItem(title: "表演一下", action: nil, keyEquivalent: "")
     let gags = NSMenu()
-    for gag in Gag.allCases {
+    for gag in pet.kind.acts {
       gags.addItem(
         MenuCommand(gag.rawValue) { [unowned self] in
           wake()
-          pet.perform(gag)
+          pet.request(gag)
+          draw()
+          scheduleTicks()
         })
     }
     play.submenu = gags
@@ -336,8 +501,11 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     for size in [108, 144, 192] {
       choices.addItem(
         MenuCommand("\(size) pt", checked: Int(pet.h) == size) { [unowned self] in
+          cancelPointerPlay()
           pet.h = CGFloat(size)
+          updateScale()
           pet.reset(screen.visibleFrame)
+          draw()
           save()
         })
     }
@@ -352,7 +520,12 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       MenuCommand("播放音效", checked: !quiet) { [unowned self] in
         quiet.toggle()
         save()
-        if quiet { sound?.stop() } else { speak(.hello) }
+        if quiet {
+          sound?.stop()
+          sound = nil
+        } else {
+          speak(.hello)
+        }
       })
     m.addItem(voiceMenu())
     m.addItem(
@@ -361,16 +534,40 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         nextScan = 0
         save()
       })
-    m.addItem(MenuCommand("鼠标穿透", checked: pass) { [unowned self] in pass.toggle() })
-    m.addItem(MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in
+    m.addItem(
+      MenuCommand("鼠标穿透", checked: pass) { [unowned self] in
+        cancelPointerPlay()
+        pass.toggle()
+        updateHitTest(NSEvent.mouseLocation)
+        scheduleTicks()
+      })
+    m.addItem(
+      MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in
+        cancelPointerPlay()
         paused.toggle()
+        if !paused { pet.syncTime(to: Date()) }
         if paused { sound?.stop() }
+        lastTime = now
+        scheduleTicks()
       })
     m.addItem(
       MenuCommand(hidden ? "显示咕咕嘎嘎" : "暂时隐藏") { [unowned self] in
+        cancelPointerPlay()
         hidden.toggle()
-        if hidden { sound?.stop() }
+        if hidden {
+          sound?.stop()
+          sound = nil
+          save()
+          view.releasePose()
+          view.atlas.clear()
+        } else {
+          pet.syncTime(to: Date())
+          refresh()
+        }
+        lastTime = now
         nextScan = 0
+        draw()
+        scheduleTicks()
       })
     m.addItem(
       MenuCommand("回到鼠标所在屏幕") { [unowned self] in
@@ -380,6 +577,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
           NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen
           .main!
         pet.point.x = screen.visibleFrame.midX
+        updateScale()
         pet.reset(screen.visibleFrame)
       })
     m.addItem(.separator())
