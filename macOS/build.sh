@@ -5,15 +5,25 @@ export CLANG_MODULE_CACHE_PATH="${TMPDIR:-/tmp}/gugu-compiler-cache"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/Gugu.XXXXXXXX")
 destination="$stage/咕咕嘎嘎.app"
 bundle="$destination/Contents"
+legal="$bundle/Resources/Legal"
+mkdir -p "$legal/LICENSES"
+cp -X ../LICENSE ../ASSETS.md "$legal/"
+cp -X ../LICENSES/PolyForm-Noncommercial-1.0.0.txt "$legal/LICENSES/"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/Art"
 mkdir -p "$bundle/Resources/Voice/penguin"
-cp -X Voice/penguin/*.wav "$bundle/Resources/Voice/penguin/"
-cp -X Voice/*.wav "$bundle/Resources/Voice/"
+# Keep unlisted local recordings and artwork out of the signed bundle.
+for folder in Voice Voice/penguin; do
+  cp -X "$folder"/{hello,happy,question,grumpy,cheeky,surprised,upset,relieved}.wav "$bundle/Resources/$folder/"
+done
 mkdir -p "$bundle/Resources/Penguin"
-cp -X Penguin/*.png "$bundle/Resources/Penguin/"
+cp -X Penguin/{0..12}.png "$bundle/Resources/Penguin/"
 cp -X Info.plist "$bundle/"
 # Sheets 01 and 05 are retained only for the source design previews.
-cp -X ../造型素材/{0[2346789],1[0-8]}-*.png "$bundle/Resources/Art/"
+cp -X ../造型素材/{02-抢光标-接电话-扮小猪,03-头顶小猪,04-藏光标}.png \
+  ../造型素材/{06-爬窗-坐下-惊讶,07-待机-眨眼-落地-打盹,08-轻碰鼻尖,09-迈步}.png \
+  ../造型素材/{10-爬窗转身,11-偷光标和拖鞋来电,12-表情和缓冲,13-猪鼻子}.png \
+  ../造型素材/{14-咕咕的表情,15-摔个屁股墩,16-捡鞋与起身,17-鬼脸和躲猫猫,18-失重和喷嚏}.png \
+  "$bundle/Resources/Art/"
 xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$CLANG_MODULE_CACHE_PATH" Sources/*.swift -o "$bundle/MacOS/Gugu"
 codesign --force --sign - "$destination"
 codesign --verify --strict "$destination"

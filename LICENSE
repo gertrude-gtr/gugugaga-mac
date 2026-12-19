@@ -1,0 +1,34 @@
+gugugaga-mac | 代码许可范围 / Scope of the software license
+
+本项目中有权许可的下列代码采用 PolyForm Noncommercial License 1.0.0。
+许可方为各自代码的权利人。许可正文随仓库提供，见下方路径和官方链接。
+
+The respective rights holders offer the following project code under the
+PolyForm Noncommercial License 1.0.0, to the extent they hold those rights.
+This grant covers only the following code and its compiled forms.
+
+  macOS/Sources/*.swift
+  macOS/Tests/*.swift
+  macOS/*.sh
+  macOS/Info.plist
+  macOS/造型预览.html  (HTML, CSS and JavaScript only)
+
+SPDX identifier for this code: PolyForm-Noncommercial-1.0.0
+Full terms: LICENSES/PolyForm-Noncommercial-1.0.0.txt
+Official text: https://polyformproject.org/licenses/noncommercial/1.0.0
+
+Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
+
+分发本许可覆盖的代码或其编译产物时，请按正文 Notices 条款提供许可
+全文或官方链接，并保留上面的 Required Notice 及其他适用的必备声明。
+
+代码许可不涵盖角色形象、照片、图片、声音、视频、标识、文档或提示词。
+第三方材料适用其各自的条款。请另阅 ASSETS.md。
+
+Characters, likenesses, photos, graphics, sounds, videos, branding,
+documentation and prompts are outside this software license. Third-party
+materials remain subject to their respective terms. See ASSETS.md.
+No rights in a person's likeness, voice or any trademark are granted here.
+
+This scope notice and ASSETS.md may be copied unchanged to accompany
+the software. The referenced PolyForm terms are provided unmodified.
