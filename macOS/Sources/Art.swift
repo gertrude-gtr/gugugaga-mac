@@ -47,6 +47,38 @@ struct Sprite {
 }
 final class Atlas {
   let badge: CGImage
+  private(set) var package: PetPackage?
+  private var tiles = [Int: Sprite]()
+
+  init(package: PetPackage, pixelHeight: Int) {
+    self.package = package
+    self.pixelHeight = pixelHeight
+    let n = package.manifest.clips["idle"]!.frames[0]
+    let tile = Sprite(package.sheet(), package.rect(n), heightLimit: 64).bitmap
+    let side = max(tile.width, tile.height)
+    let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8,
+      bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    ctx.draw(tile, in: CGRect(x: (side - tile.width)/2, y: (side - tile.height)/2,
+      width: tile.width, height: tile.height))
+    badge = ctx.makeImage()!
+  }
+
+  func sprite(_ look: Look) -> Sprite {
+    guard let package, let tile = look.tile else { return self[look.pose] }
+    if let sprite = tiles[tile] { return sprite }
+    // Decode once per resize. The format limits the entire grid to 3 MP,
+    // including unused cells, so all cropped bitmaps and masks fit in 14 MiB.
+    autoreleasepool {
+      let sheet = package.sheet()
+      for id in Set(package.manifest.clips.values.flatMap { $0.frames }) {
+        let item = Sprite(sheet, package.rect(id), heightLimit: pixelHeight)
+        tiles[id] = item
+        cachedBytes += item.byteCount
+      }
+    }
+    return tiles[tile]!
+  }
   func icon(width: CGFloat) -> NSImage {
     NSImage(
       cgImage: badge,
@@ -72,6 +104,7 @@ final class Atlas {
   }
 
   func clear() {
+    tiles.removeAll()
     sprites.removeAll()
     recency.removeAll()
     cachedBytes = 0
@@ -145,6 +178,7 @@ final class Atlas {
         })
     }
     switch kind {
+    case .imported: preconditionFailure("Use init(package:pixelHeight:)")
     case .penguin: Penguin.sheets(load)
     case .baby: Self.babySheets(load)
     }
@@ -260,15 +294,20 @@ final class PetView: NSView {
     guard let menu = context?() else { return }
     NSMenu.popUpContextMenu(menu, with: event, for: self)
   }
+  func target(at p: CGPoint) -> Int? {
+    guard let look, !look.props.isEmpty else { return nil }
+    return atlas.target(in: look, at: p)
+  }
   func containsScreenPoint(_ p: CGPoint) -> Bool {
     guard let window, let look, window.frame.contains(p) else { return false }
     let body = atlas.bodyRect(look)
-    if atlas[look.pose].contains(
+    if atlas.sprite(look).contains(
       x: (p.x - body.minX) / body.width, y: (p.y - body.minY) / body.height,
       mirrored: look.flip)
     {
       return true
     }
+    if target(at: p) != nil { return true }
     guard let shoe = look.shoe else { return false }
     let delta = CGPoint(x: p.x - shoe.center.x, y: p.y - shoe.center.y)
       .applying(CGAffineTransform(rotationAngle: -shoe.angle))
@@ -279,6 +318,8 @@ final class PetView: NSView {
   }
   // Keep the panel still while the pet moves inside it. Core Animation can move
   // the existing textures without asking AppKit to redraw or resize the window.
+  private var propLayers = [CALayer]()
+  private var frontLayers = [CALayer]()
   private let bodyLayer = CALayer()
   private let shoeLayer = CALayer()
   override init(frame frameRect: NSRect) {
@@ -295,6 +336,8 @@ final class PetView: NSView {
   func releasePose() {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
+    for layer in propLayers { layer.contents = nil }
+    for layer in frontLayers { layer.contents = nil }
     bodyLayer.contents = nil
     shoeLayer.contents = nil
     look = nil
@@ -319,7 +362,7 @@ final class PetView: NSView {
     let frame = window.frame
     if look == adjusted && frame.minY >= bounds.minY { return }
     let body = atlas.bodyRect(adjusted)
-    var visible = body
+    var visible = adjusted.stage ?? body
     if let shoe = adjusted.shoe {
       let radius = ceil(hypot(atlas[.looseShoe].aspect, 1) * shoe.height / 2)
       visible = visible.union(
@@ -350,7 +393,26 @@ final class PetView: NSView {
       }
     }
     let origin = window.frame.origin
-    place(bodyLayer, sprite: atlas[adjusted.pose], rect: body, origin: origin, flip: adjusted.flip)
+    func paintProps(front: Bool, layers: inout [CALayer]) {
+      var index = 0
+      for prop in adjusted.props where prop.graphic.foreground == front {
+        if index == layers.count {
+          let extra = CALayer()
+          layer?.insertSublayer(extra, below: front ? shoeLayer : bodyLayer)
+          layers.append(extra)
+        }
+        let extra = layers[index]
+        extra.opacity = Float(prop.opacity)
+        place(
+          extra, sprite: atlas.propSprite(prop), rect: atlas.propRect(prop), origin: origin,
+          flip: prop.flip, angle: prop.angle)
+        index += 1
+      }
+      for layer in layers.dropFirst(index) { layer.contents = nil }
+    }
+    paintProps(front: false, layers: &propLayers)
+    paintProps(front: true, layers: &frontLayers)
+    place(bodyLayer, sprite: atlas.sprite(adjusted), rect: body, origin: origin, flip: adjusted.flip)
     if let shoe = adjusted.shoe {
       let sprite = atlas[.looseShoe]
       let size = CGSize(width: sprite.aspect * shoe.height, height: shoe.height)
@@ -369,27 +431,35 @@ final class PetView: NSView {
 
 extension Atlas {
   func bodyRect(_ look: Look) -> CGRect {
-    let width = look.size * self[look.pose].aspect
+    let width = look.size * sprite(look).aspect
     return CGRect(x: look.x - width / 2, y: look.y, width: width, height: look.size)
   }
   // Desktop and video rendering share the same coordinates and rotation pivot.
   func paint(_ look: Look, in ctx: CGContext) {
-    func layer(_ key: Pose, _ rect: CGRect, angle: CGFloat = 0) {
+    func layer(_ image: Sprite, _ rect: CGRect, angle: CGFloat = 0, flip: Bool? = nil, alpha: CGFloat = 1) {
       ctx.saveGState()
       ctx.interpolationQuality = .high
       ctx.translateBy(x: rect.midX, y: rect.midY)
       ctx.rotate(by: angle)
-      if look.flip { ctx.scaleBy(x: -1, y: 1) }
+      ctx.setAlpha(alpha)
+      if flip ?? look.flip { ctx.scaleBy(x: -1, y: 1) }
       ctx.draw(
-        self[key].bitmap,
+        image.bitmap,
         in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
       ctx.restoreGState()
     }
-    layer(look.pose, bodyRect(look))
+    func props(front: Bool) {
+      for prop in look.props where prop.graphic.foreground == front {
+        layer(propSprite(prop), propRect(prop), angle: prop.angle, flip: prop.flip, alpha: prop.opacity)
+      }
+    }
+    props(front: false)
+    layer(sprite(look), bodyRect(look))
+    props(front: true)
     if let shoe = look.shoe {
       let w = shoe.height * self[.looseShoe].aspect
       layer(
-        .looseShoe,
+        self[.looseShoe],
         CGRect(
           x: shoe.center.x - w / 2, y: shoe.center.y - shoe.height / 2, width: w,
           height: shoe.height), angle: shoe.angle)

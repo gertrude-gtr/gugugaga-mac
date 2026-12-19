@@ -1,0 +1,39 @@
+PetForge · 使用范围 / Scope
+
+本文件仅适用于 skills/pet-forge 目录内各权利人有权许可的内容。
+This notice applies only inside skills/pet-forge, to the extent the respective
+contributors hold the rights they offer.
+
+1. 程序 / Software
+
+scripts/ 下的代码以及 assets/proof.html 的 HTML、CSS 和 JavaScript
+适用 PolyForm Noncommercial License 1.0.0，随项目提供的正文见
+LICENSES/PolyForm-Noncommercial-1.0.0.txt。单独分发时请一并提供许可
+全文或以下网址，并保留必备声明。
+
+Code in scripts/ and the HTML, CSS and JavaScript in assets/proof.html
+are offered under the PolyForm Noncommercial License 1.0.0. Include the
+terms or the URL below and keep the required notices when distributing.
+
+https://polyformproject.org/licenses/noncommercial/1.0.0
+Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
+
+2. 配套内容 / Accompanying material
+
+本目录的技能说明、文档、配置、模板文字、提示词和噗芽示例（图、动画、
+时间表）允许非商业使用、复制、修改和再分发。分发原件或改编版本时，
+请保留本声明和上方项目署名，注明改动，并维持相同的非商业条件。
+商业用途请另行取得许可。
+
+The skill instructions, docs, configuration, template text, prompts and
+Pip example (images, animation and timing) in this folder may be used,
+copied, modified and redistributed for noncommercial purposes. Keep this
+notice and the project credit above, identify changes and retain the same
+noncommercial conditions when sharing copies or adaptations. Commercial
+use requires separate permission.
+
+以上许可不包括用户输入、其他目录中的宝宝与企鹅、第三方角色、声音、
+肖像或商标。试片中嵌入的图片保留各自的使用条件。
+These grants do not include user inputs, the baby or penguin elsewhere in
+the repository, third-party characters, voices, likenesses or trademarks.
+Images embedded in a proof remain subject to their own terms.

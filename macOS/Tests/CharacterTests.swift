@@ -45,8 +45,8 @@ enum CharacterTests {
     assert(store.load(.baby, bounds: area, size: 144, now: now).memory.bond == 0.72)
     assert(store.load(.penguin, bounds: area, size: 144, now: now).memory.habits.favorite == nil)
     print("PASS · legacy settings, independent recording paths, 20 switches, restart and reset")
-    assert(Set(PetKind.allCases.flatMap { $0.acts }) == Set(Gag.allCases))
-    assert(Set(PetKind.allCases.flatMap { $0.poses }) == Set(Pose.allCases))
+    assert(Set(PetKind.builtIns.flatMap { $0.acts }) == Set(Gag.allCases))
+    assert(Set(PetKind.builtIns.flatMap { $0.poses }) == Set(Pose.allCases))
     let babyVoice = URL(fileURLWithPath: "Voice")
     for line in VoiceLine.allCases {
       let name = line.rawValue + ".wav"

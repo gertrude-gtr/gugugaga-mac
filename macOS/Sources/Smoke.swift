@@ -119,12 +119,72 @@ extension Companion {
     func select(_ title: String, in submenu: String? = nil) {
       let menu = NSMenu()
       fill(menu)
-      guard menu.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5 else {
-        fail("Missing habit summary")
-      }
-      let choices = submenu.flatMap { menu.item(withTitle: $0)?.submenu } ?? menu
+      guard let settings = menu.item(withTitle: "设置")?.submenu,
+        let play = menu.item(withTitle: "陪我玩")?.submenu,
+        let levels = menu.item(withTitle: "调皮程度")?.submenu,
+        levels.items.map(\.title) == MischiefLevel.allCases.map(\.title),
+        levels.items.filter({ $0.state == .on }).map(\.title) == [pet.level.title],
+        settings.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5,
+        menu.items.filter({ $0 is MenuCommand || $0.hasSubmenu }).count == 7
+      else { fail("Compact menu, levels or habit summary") }
+      let choices = submenu.flatMap { name in
+        [menu,play,settings].compactMap { $0.item(withTitle:name)?.submenu }.first
+      } ?? menu
       guard let command = choices.item(withTitle: title) as? MenuCommand else { fail(title) }
       command.runCommand()
+    }
+    func checkPranks() {
+      let panelBefore = panel
+      let start = pet.point
+      for trick in Prank.allCases {
+        select(trick.rawValue, in: "恶作剧")
+        pet.tick(trick == .rocket ? 1.65 : 3.0)
+        draw()
+        checkComposition()
+        guard pet.mode == .stunt(trick), panel === panelBefore, ride == nil else {
+          fail("Unexpected window or real cursor in prank")
+        }
+        let a = pet.look
+        let props = a.props.filter { $0.target != nil }
+        let blank = CGPoint(x: a.x, y: pet.bounds.minY + 1.85 * pet.h)
+        guard !view.containsScreenPoint(blank) else { fail("Transparent area blocks desktop") }
+        if trick == .rocket {
+          guard let puff = a.props.first, !view.containsScreenPoint(puff.center) else {
+            fail("Exhaust should be click-through")
+          }
+        } else if trick.targets > 0 {
+          guard props.count == trick.targets else { fail("Wrong prop count") }
+          for prop in props {
+            let p = prop.center
+            guard view.containsScreenPoint(p), view.target(at: p) == prop.target else {
+              fail("Missing prop hit for \(pet.kind.name)")
+            }
+            press(p)
+            release(p)
+            // The folder can cover an opaque part of the pet.
+            guard view.target(at:p) == nil, trick == .folder || !view.containsScreenPoint(p)
+            else { fail("Dismissed prop still clickable") }
+            if trick == .twins { break }
+          }
+        }
+        if trick.targets > 0 && trick != .twins {
+          guard pet.scene?.cleared == true else { fail("Lost prop click") }
+        } else {
+          let body = CGPoint(x: a.x, y: a.y + a.size * 0.44)
+          guard view.containsScreenPoint(body) else { fail("Cannot catch pet") }
+          press(body)
+          release(body)
+          guard pet.scene?.caught != nil else { fail("Missed real pet") }
+        }
+        pet.tick(2.4)
+        draw()
+        guard pet.mode == .idle, pet.look.props.isEmpty else { fail("Prank cleanup") }
+        checkComposition()
+      }
+      pet.point = start
+      pet.reset(pet.bounds)
+      draw()
+      print("PASS · \(pet.kind.name) menu, prank layers, click-through, catch and cleanup")
     }
     for size in [192, 108, 144] {
       select("\(size) pt", in: "桌宠大小")
@@ -138,18 +198,24 @@ extension Companion {
     step()
     guard paused && time == pet.clock else { fail("Pause") }
     select("继续活动")
-    select("鼠标穿透")
+    select("鼠标穿透", in: "设置")
     guard pass && panel.ignoresMouseEvents else { fail("Pass-through") }
-    select("鼠标穿透")
+    select("鼠标穿透", in: "设置")
     select("暂时隐藏")
     guard hidden && !panel.isVisible && ticker == nil && view.atlas.cachedBytes == 0 else {
       fail("Hidden timer or sprites")
     }
     select("显示咕咕嘎嘎")
     guard playing && panel.isVisible && ticker?.isValid == true else { fail("Resume") }
-    select("调皮一点")
+    select("自动恶作剧", in: "设置")
     guard !pet.playful else { fail("Calm setting") }
-    select("调皮一点")
+    for level in [MischiefLevel.wild,.gentle,.playful] {
+      select(level.title, in:"调皮程度")
+      guard pet.level == level && !pet.playful else { fail("Level toggled automatic pranks") }
+      select("随机来一个", in:"陪我玩")
+      guard let trick = pet.scene?.trick, level.repertoire.contains(trick) else { fail("Out-of-tier random choice") }
+    }
+    select("自动恶作剧", in: "设置")
     select(Gag.steal.rawValue, in: "表演一下")
     for _ in 0..<170 { pet.tick(1 / 60) }
     draw()
@@ -159,7 +225,8 @@ extension Companion {
     release(tap)
     guard pet.mode == .act(.busted) && pet.look.pose == .caught else { fail("Missed catch") }
     checkComposition()
-    print("PASS · playful toggle and catching the cursor thief")
+    print("PASS · 7 menu entries, 3 levels, opt-out, random choice and catching the cursor thief")
+    checkPranks()
     guard !allowAutoRide && ride == nil else { fail("Pointer play must be opt-in") }
     select("抢一次（15 秒内点她）", in: "真抢鼠标")
     guard armedUntil > now && pet.mode == .idle else { fail("Not armed for one click") }
@@ -188,6 +255,7 @@ extension Companion {
       fail("Requested gag feedback")
     }
     print("PASS · sizes, pause, pass-through, hide, resume and preferences")
+    select(MischiefLevel.wild.title, in: "调皮程度")
     select("允许她主动抢（本次运行）", in: "真抢鼠标")
     select("抢一次（15 秒内点她）", in: "真抢鼠标")
     let released = { [weak oldAtlas = view.atlas, weak oldPet = pet] in
@@ -196,7 +264,7 @@ extension Companion {
     let oldPanel = panel
     let oldBias = pet.memory.habits.bias(for: .phone)
     select("嘎嘎企鹅", in: "切换桌宠")
-    guard pet.kind == .penguin && released(),
+    guard pet.kind == .penguin && pet.level == .playful && released(),
       panel === oldPanel, ride == nil && armedUntil == 0 && !allowAutoRide,
       pet.memory.habits.bias(for: .phone) == 0,
       pet.mode == .act(.flap)
@@ -225,11 +293,12 @@ extension Companion {
     guard pet.look.pose == .loaf else { fail("Resting penguin") }
     checkComposition()
     print("PASS · plush penguin, flipper click, headphones and resting pose")
+    checkPranks()
     let bias = pet.memory.habits.bias(for: .snack)
     guard bias > 0 else { fail("Missing penguin feedback") }
     select("暂停活动")
     select("咕咕宝宝", in: "切换桌宠")
-    guard paused, pet.kind == .baby, pet.memory.habits.bias(for: .phone) == oldBias,
+    guard paused, pet.kind == .baby, pet.level == .wild, pet.memory.habits.bias(for: .phone) == oldBias,
       pet.memory.habits.bias(for: .snack) == 0
     else { fail("Baby memory not restored") }
     select("继续活动")
@@ -244,6 +313,57 @@ extension Companion {
     print(
       "PASS · one panel, old atlas released, separate memories, switch while armed/paused/hidden")
 
+    if let index = CommandLine.arguments.firstIndex(of: "--test-pet"),
+       CommandLine.arguments.indices.contains(index + 1) {
+      let file = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+      do {
+        let pack = try PetPackage(contentsOf: file)
+        try install(pack, replacing: false)
+        let name = pack.manifest.name
+        guard panel === oldPanel, pet.kind.manifest?.id == pack.manifest.id,
+          library.restored()?.manifest.id == pack.manifest.id,
+          let action = pack.manifest.clips["tap"]?.title
+        else { fail("Imported pet not active") }
+        let menu = NSMenu()
+        fill(menu)
+        let imports = menu.item(withTitle: "切换桌宠")?.submenu
+        guard menu.item(withTitle: "设置")?.submenu?.item(withTitle: "真抢鼠标") == nil,
+          imports?.item(withTitle: name)?.state == .on,
+          imports?.item(withTitle: "导入角色包…") != nil,
+          imports?.item(withTitle: "导出当前角色包…") != nil
+        else { fail("Package menu") }
+        select(action, in: "表演一下")
+        var frames = Set<Int>()
+        for _ in 0..<180 where pet.mode != .idle {
+          frames.insert(pet.look.tile!)
+          draw()
+          checkComposition()
+          pet.tick(1.0 / 60)
+        }
+        guard pet.mode == .idle, frames.count == 12 else { fail("Incomplete Pip animation") }
+        draw()
+        let center = CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.35)
+        guard view.containsScreenPoint(center) else { fail("Imported hit test") }
+        press(center)
+        release(center)
+        guard pet.mode == .routine("tap") else { fail("Tap on imported pet") }
+        checkPranks()
+        select("192 pt", in: "桌宠大小")
+        checkComposition()
+        select("暂时隐藏")
+        guard view.atlas.cachedBytes == 0 else { fail("Package cache on hide") }
+        select("显示咕咕嘎嘎")
+        let oldGone = { [weak atlas = view.atlas] in atlas == nil }
+        select("咕咕宝宝", in: "切换桌宠")
+        guard oldGone() && pet.kind == .baby else { fail("Package retained") }
+        select(name, in: "切换桌宠")
+        try install(pack, replacing: true)
+        try uninstall(pack.manifest.id)
+        guard pet.kind == .baby && library.names.isEmpty && library.restored() == nil
+        else { fail("Package uninstall") }
+        print("PASS · import, native 12-frame playback, menu, hit test, resize, release, reload, update, uninstall")
+      } catch { fail("Package test failed: \(error)") }
+    }
   }
   private func afterUpdate(_ block: @escaping () -> Void) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: block)

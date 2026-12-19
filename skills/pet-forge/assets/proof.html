@@ -1,0 +1,203 @@
+<!doctype html>
+<!-- PetForge preview code · PolyForm Noncommercial 1.0.0
+https://polyformproject.org/licenses/noncommercial/1.0.0
+Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
+Embedded images retain their own terms. -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>PetForge · 桌宠试片台</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{--ink:#1a302e;--fog:#647571;--paper:#f4f4ef;--accent:#14715c;--rule:#dce3de;--stage:#edf2f1;--ticks:#7997912b;--ground:#1b786d72}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1130px;margin:auto;padding:32px clamp(15px,3.6vw,48px)}
+header,.bar,.caption,.readout,.group,footer,.options{display:flex;align-items:center}
+header,.bar,.caption,footer{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand{font:700 11px ui-monospace,monospace;letter-spacing:2px;color:var(--accent);display:flex;align-items:center;gap:9px}
+.emblem{display:flex;align-items:center;gap:3px;height:18px}.emblem i{background:var(--accent);width:5px;height:10px;border-radius:7px}.emblem i:nth-child(2){height:18px}.emblem i:last-child{height:14px;background:#e69d42}
+h1{font-size:30px;letter-spacing:-1px;margin:7px 0 3px}h2{font-size:17px;margin:0;overflow-wrap:anywhere}
+p,footer{margin:0;color:var(--fog);font-size:13px}
+button{border:0;cursor:pointer;color:var(--ink);border-radius:8px;padding:8px 12px;background:#fff;font:inherit;font-size:13px;white-space:nowrap}
+button:focus-visible{outline:3px solid #f0b742}button:hover{filter:brightness(.95)}
+button:disabled{cursor:default;opacity:.5}
+.bar{margin:22px 0 17px;padding:10px;background:#fff;border:1px solid var(--rule);border-radius:16px}
+.options,.group{gap:6px;flex-wrap:wrap}.group{background:var(--paper);border-radius:10px;padding:3px;gap:1px}
+.group button{background:transparent;padding:6px 10px;color:var(--fog)}
+.group button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #203c351c;font-weight:650}
+#play{width:84px;color:#fff;background:var(--accent);font-weight:600}
+#frame,.info,.seq,.readout{font:12px ui-monospace,SFMono-Regular,monospace;color:var(--fog)}
+#frame{padding:0 9px;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#cards{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(395px,100%),1fr))}
+article{background:#fff;border:1px solid var(--rule);border-radius:21px;overflow:hidden;padding:17px;min-width:0}
+.caption{margin:0 2px 13px}
+.tag{display:inline-flex;color:#0d7054;background:#e9f5ed;font-size:12px;font-weight:600;line-height:1.5;padding:4px 9px;border-radius:9px}
+.warn{background:#fff2e2;color:#a14e12}
+.stage{height:257px;position:relative;display:flex;align-items:flex-end;justify-content:center;background:radial-gradient(var(--ticks) .85px,transparent 1px) center / 15px 15px,var(--stage);border-radius:12px;overflow:hidden}
+.dark{--stage:#202c38;--ground:#ffc37494;--ticks:#a5bdc522}
+.stage:before{content:"";position:absolute;left:50%;top:12px;bottom:14px;border-left:1px dashed var(--ticks)}
+.stage:after{position:absolute;left:5%;right:5%;bottom:33px;border-top:1px dashed var(--ground);content:""}
+.stage canvas{margin-bottom:33px;z-index:1;max-width:100%;height:auto}
+.seq{position:absolute;top:13px;left:15px;letter-spacing:1px}.dark .seq{color:#bccec9}
+.readout{justify-content:space-between;gap:5px;flex-wrap:wrap;padding:10px 1px 13px;line-height:1.5}
+.strip{display:grid;grid-template-columns:repeat(var(--count),1fr);gap:4px}
+.strip button{padding:4px 0;border:1.5px solid transparent;background:#f6f7f4;font:11px ui-monospace,monospace;color:#59706a;min-width:0}
+.strip button[aria-pressed=true]{border-color:var(--accent);background:#e3f2e9;color:var(--accent)}
+.strip button.fault{box-shadow:inset 0 -3px #db8628}
+.strip canvas{width:100%;height:54px;object-fit:contain;display:block;margin-bottom:2px}
+.note{margin:13px 1px 0;font-size:12px}
+footer{margin:18px 2px;align-items:flex-start;font-size:12px}.keys{white-space:nowrap}
+@media(max-width:650px){main{padding-top:21px}h1{font-size:25px}.bar{margin:14px 0}.group button{padding:7px 8px}article{padding:12px}.keys{display:none}.strip canvas{height:41px}}
+</style>
+<main>
+<header><div><div class="brand"><span class="emblem"><i></i><i></i><i></i></span>PETFORGE · MOTION STUDY</div>
+<h1 data-en="Sprite preview">桌宠试片台</h1><p data-en="Check foot contact and expressions. Select any frame to pause.">看脚底是否站稳，表情是否连贯。点任意一帧停下来对照。</p></div>
+<div class="options"><button id="language">English</button><div class="group" id="theme" aria-label="桌面底色" data-label="Background"><button aria-pressed="true" data-en="Light">浅色桌面</button><button aria-pressed="false" data-en="Dark">深色桌面</button></div></div></header>
+<section class="bar" aria-label="试片控制" data-label="Playback">
+<div class="options"><button id="play">▶ 播放</button><button id="prev" aria-label="上一帧" data-label="Previous frame">◀</button><span id="frame"></span><button id="next" aria-label="下一帧" data-label="Next frame">▶</button></div>
+<div class="options"><div class="group" id="speed" aria-label="播放快慢" data-label="Speed"><button data-en="Slow">慢放</button><button aria-pressed="true" data-en="Normal">常速</button></div>
+<div class="group" id="size" aria-label="画格高度" data-label="Tile height"><button>108 pt</button><button aria-pressed="true">144 pt</button><button>192 pt</button></div></div>
+</section>
+<section id="cards"></section>
+<footer><div><span data-en="The dashed line marks the tile edge. This grid preview omits in-app motion and crop adjustments.">虚线标记画格底边。按等分网格播放，未应用桌宠程序里的位移与裁切修正。</span><br><span data-en="This local file includes the original images. Keep their usage terms in mind.">本地文件含原图，请按各自授权范围使用。</span></div><span class="keys" data-en="Space  Play or pause　← →  Step">空格 播放或暂停　← → 逐帧</span></footer>
+</main>
+<template id="card"><article>
+<div class="caption"><div><h2></h2><div class="info"></div></div><span class="tag"></span></div>
+<div class="stage"><span class="seq"></span><canvas></canvas></div>
+<div class="readout"><span></span><span></span></div><div class="strip"></div><p class="note"></p></article></template>
+<script>
+const model=/*REPORT*/null;
+const el=s=>document.querySelector(s);
+if(!model){el('.bar').hidden=true;el('#cards').textContent='此文件是模板。请运行 inspect.swift 并指定 --html 生成试片页。';}
+else{
+const $=s=>Array.from(document.querySelectorAll(s));
+let index=0,height=144,speed=1,timer=null,ready=false;
+const count=model.rows*model.columns,views=[];
+let english=false;
+const t=(zh,en)=>english?en:zh;
+const status=key=>({
+ opaque:t('全格不透明','Fully opaque'),
+ edge:t('可见像素贴边','Touches edge'),
+ empty:t('空帧','Empty tile')
+})[key];
+el('#language').onclick=()=>{
+ english=!english;
+ document.documentElement.lang=t('zh-CN','en');
+ document.title=t('PetForge · 桌宠试片台','PetForge · Sprite preview');
+ el('#language').textContent=t('English','中文');
+ for(const node of $('[data-en]')){
+  node.dataset.zh??=node.textContent;
+  node.textContent=t(node.dataset.zh,node.dataset.en);
+ }
+ for(const node of $('[data-label]')){
+  node.dataset.original??=node.getAttribute('aria-label');
+  node.setAttribute('aria-label',t(node.dataset.original,node.dataset.label));
+ }
+ for(const view of views)view.describe();
+ render();
+ play(timer!=null);
+};
+const ms=model.durationsMS??Array(count).fill(100);
+const total=ms.reduce((sum,t)=>sum+t,0);
+const pad=n=>String(n).padStart(2,'0');
+function draw(canvas,img,tile,size,width){
+ const [x,y,w,h]=tile;
+ width=width||Math.round(w*size/h);
+ const scale=Math.min(width/w,size/h);
+ canvas.width=width*2; canvas.height=size*2;
+ const ctx=canvas.getContext('2d');ctx.scale(2,2);ctx.imageSmoothingQuality='high';
+ ctx.drawImage(img,x,y,w,h,(width-w*scale)/2,size-h*scale,w*scale,h*scale);
+}
+function render(){
+ el('#frame').textContent=pad(index+1)+' / '+pad(count);
+ for(const v of views){
+  const f=v.sheet.cells[index],sw=v.canvas.parentNode.clientWidth||380;
+  const cw=Math.min(sw,Math.max(1,Math.round(height*f.tile[2]/f.tile[3])));
+  draw(v.canvas,v.img,f.tile,height,cw);v.canvas.style.width=cw+'px';
+  v.title.textContent='FRAME '+pad(index+1)+' · '+ms[index]+' ms';
+  v.box.textContent=f.bounds?t('可见区域 ','Visible area ')+f.bounds[2]+' × '+f.bounds[3]+' px':t('没有检测到主体','No visible subject');
+  v.gap.textContent=f.bottomGap==null?'—':t('底部留白 ','Bottom margin ')+f.bottomGap+' px';
+  if(v.last)v.last.setAttribute('aria-pressed','false');
+  v.last=v.buttons[index];v.last.setAttribute('aria-pressed','true');
+  v.mark.textContent=f.flags.length?f.flags.map(status).join(' · '):t('未见空帧或贴边','Clear of edges');
+  v.mark.classList.toggle('warn',!!f.flags.length);
+ }
+}
+function step(n){index=(n+count)%count;render()}
+function play(on){
+ clearTimeout(timer);
+ timer=null;
+ if(on&&ready&&count>1&&!document.hidden){
+  timer=setTimeout(()=>{step(index+1);play(true)},ms[index]*speed);
+ }
+ const label=timer!=null?t('Ⅱ 暂停','Ⅱ Pause'):t('▶ 播放','▶ Play');
+ if(el('#play').textContent!==label)el('#play').textContent=label;
+}
+function seek(n){play(false);step(n)}
+function group(id,handler){
+ const b=$(id+' button');
+ b.forEach((button,i)=>{button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')||'false');button.onclick=()=>{b.forEach(x=>x.setAttribute('aria-pressed',String(button===x)));handler(i)}})
+}
+group('#theme',i=>document.body.classList.toggle('dark',i===1));
+group('#size',i=>{height=[108,144,192][i];render()});
+group('#speed',i=>{speed=i?1:3;play(timer!=null)});
+el('#prev').onclick=()=>seek(index-1);el('#next').onclick=()=>seek(index+1);el('#play').onclick=()=>play(timer==null);
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!ready)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(index+(e.key==='ArrowLeft'?-1:1))}
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();play(timer==null)}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false)});
+function fitStrips(){
+ for(const v of views){
+  const capacity=Math.max(4,Math.floor(v.strip.clientWidth/55));
+  const n=Math.ceil(count/Math.ceil(count/capacity));
+  v.strip.style.setProperty('--count',n);
+ }
+}
+window.addEventListener('resize',()=>{if(ready){fitStrips();render()}});
+async function start(){
+ const loads=model.sheets.map(async sheet=>{const img=new Image();img.src='data:image/png;base64,'+sheet.source;await img.decode();return img});
+ const images=await Promise.all(loads);
+ model.sheets.forEach((sheet,j)=>{
+  const img=images[j],card=el('#card').content.firstElementChild.cloneNode(true),q=s=>card.querySelector(s);
+  q('h2').textContent=sheet.name.replace(/\.png$/i,'');
+  const gaps=sheet.cells.map(f=>f.bottomGap).filter(n=>n!=null);
+  const flags=sheet.cells.filter(f=>f.flags.length).map(f=>f.index);
+  const strip=q('.strip');
+  const buttons=sheet.cells.map(f=>{
+   const b=document.createElement('button'),c=document.createElement('canvas');
+   b.append(c,pad(f.index));
+   b.setAttribute('aria-pressed','false');
+   b.onclick=()=>seek(f.index-1);
+   if(f.flags.length)b.classList.add('fault');
+   strip.append(b);
+   draw(c,img,f.tile,54,50);
+   return b;
+  });
+  function describe(){
+   const grid=t(model.columns+' 列 × '+model.rows+' 行',model.columns+' cols × '+model.rows+' rows');
+   q('.info').textContent=sheet.width+' × '+sheet.height+' px  ·  '+grid+'  ·  '+(total/1000).toFixed(2)+' s';
+   const range=Math.max(...gaps)-Math.min(...gaps);
+   const note=gaps.length?t('各帧底部留白相差 '+range+' px。','Bottom margin varies by '+range+' px. '):'';
+   const ids=flags.slice(0,15).join(', ')+(flags.length>15?' …':'');
+   q('.note').textContent=note+(flags.length?t('复核第 '+ids+' 帧。','Review frames '+ids+'.'):
+    t('注意抬脚、长尾或阴影可能影响测量。','Lifts, tails and shadows can change the measurement.'));
+   buttons.forEach((b,i)=>{
+    const label=t('第 '+(i+1)+' 帧','Frame '+(i+1));
+    b.setAttribute('aria-label',label);
+    b.title=(sheet.cells[i].flags.map(status).join(' · ')||label)+' · '+ms[i]+' ms';
+   });
+  }
+  describe();
+  views.push({sheet,img,strip,describe,canvas:q('.stage canvas'),buttons,title:q('.seq'),mark:q('.tag'),box:q('.readout span'),gap:q('.readout span:last-child')});
+  el('#cards').append(card);
+ });
+ ready=true;fitStrips();render();
+ if(count===1)$('#play,#next,#prev,#speed button').forEach(b=>b.disabled=true);
+ else play(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+start().catch(()=>{el('#cards').textContent='未能读取图集，请核对本地 PNG 或尝试更小的图片。'});
+}
+</script></html>

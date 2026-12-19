@@ -9,6 +9,17 @@ enum VoiceLine: String, CaseIterable {
 extension Pet {
   // Use the action clock so pausing or interrupting an action also cancels pending speech.
   func voiceLine(since previous: Double) -> VoiceLine? {
+    if case .stunt(let trick) = mode {
+      guard scene?.caught == nil, previous < trick.cue, t >= trick.cue else { return nil }
+      if kind.manifest != nil { return .hello }
+      switch trick {
+      case .flop: return .upset
+      case .rocket, .freeze: return .surprised
+      case .wash: return .question
+      default: return .cheeky
+      }
+    }
+    if case .routine = mode { return previous == 0 ? .hello : nil }
     guard case .act(let gag) = mode else { return nil }
     let when: Double
     let line: VoiceLine
@@ -44,9 +55,14 @@ final class Cues {
   private let personal: AVAudioPlayer?
   var hasPersonalVoice: Bool { personal != nil }
 
-  init(directory: URL, customURL: URL? = nil) {
+  init(directory: URL?, customURL: URL? = nil, packVoice: Data? = nil) {
     personal = customURL.flatMap { try? AVAudioPlayer(contentsOf: $0) }
-    if personal != nil { return }
+    guard personal == nil else { return }
+    if let packVoice {
+      players[.hello] = try? AVAudioPlayer(data: packVoice)
+      return
+    }
+    guard let directory else { return }
     for line in VoiceLine.allCases {
       let url = directory.appendingPathComponent(line.rawValue + ".wav")
       if let player = try? AVAudioPlayer(contentsOf: url) {

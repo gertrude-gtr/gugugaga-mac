@@ -12,6 +12,9 @@ This grant covers only the following code and its compiled forms.
   macOS/*.sh
   macOS/Info.plist
   macOS/造型预览.html  (HTML, CSS and JavaScript only)
+  skills/pet-forge/scripts/*.swift
+  skills/pet-forge/scripts/*.sh
+  skills/pet-forge/assets/proof.html  (HTML, CSS and JavaScript only)
 
 SPDX identifier for this code: PolyForm-Noncommercial-1.0.0
 Full terms: LICENSES/PolyForm-Noncommercial-1.0.0.txt
@@ -29,6 +32,9 @@ Characters, likenesses, photos, graphics, sounds, videos, branding,
 documentation and prompts are outside this software license. Third-party
 materials remain subject to their respective terms. See ASSETS.md.
 No rights in a person's likeness, voice or any trademark are granted here.
+
+PetForge 的配套文字与噗芽示例另见 skills/pet-forge/LICENSE。
+PetForge text and Pip have separate terms in skills/pet-forge/LICENSE.
 
 This scope notice and ASSETS.md may be copied unchanged to accompany
 the software. The referenced PolyForm terms are provided unmodified.
