@@ -23,10 +23,14 @@ enum PrankTests {
             assert(pet.t < trick.duration + 0.1 && pet.cadence <= 60)
             assert((a.tile != nil) == (kind.manifest != nil))
             let body = atlas.bodyRect(a)
-            assert(stage.insetBy(dx: -1, dy: -1).contains(body) && screen.contains(body.centerPoint))
+            assert(
+              stage.insetBy(dx: -1, dy: -1).contains(body) && screen.contains(body.centerPoint),
+              "Outside stage \(kind.name) \(trick) \(pet.t) \(body) \(stage)")
             for prop in a.props {
               assert(atlas.propRect(prop).intersects(stage))
-              if let id = prop.target, (2.6...5.9).contains(pet.t) {
+              if let id = prop.target, (2.6...5.9).contains(pet.t), prop.opacity > 0.5,
+                prop.height > 0.25 * pet.h
+              {
                 assert(screen.contains(prop.center))
                 assert(
                   atlas.target(in: a, at: prop.center) == id,
@@ -41,6 +45,29 @@ enum PrankTests {
           assert(atlas.cachedBytes <= Atlas.capacity)
         }
       }
+      for trick in [Prank.folder, .wash, .poop] {
+        pet.playPrank(trick)
+        pet.tick(3.7)
+        let props = pet.look.props.filter { $0.target != nil }
+        assert(props.count == trick.targets)
+        for prop in props {
+          let id = atlas.target(in: pet.look, at: prop.center)
+          assert(id == prop.target)
+          pet.touch(head: false, target: id)
+          assert(atlas.target(in: pet.look, at: prop.center) == nil)
+        }
+        assert(pet.scene?.cleared == true)
+        pet.tick(1.6)
+        assert(pet.mode == .idle)
+      }
+      pet.playPrank(.freeze)
+      pet.tick(1.75)
+      let frozen = pet.look
+      pet.tick(0.45)
+      assert(pet.look.pose == frozen.pose && pet.look.props != frozen.props)
+      pet.touch(head: false)
+      pet.tick(0.22)
+      assert(pet.look.y > screen.minY + pet.h * 0.35)
       pet.playPrank(.pointers)
       pet.tick(2.9)
       let targets = pet.look.props.compactMap(\.target)
@@ -101,8 +128,73 @@ enum PrankTests {
       assert(!eligible(219) && eligible(220))
       m.habits.record(.comforted, at: 220)
       assert(!eligible(237))
-      print("PASS · \(kind.name) 3 pranks, both edges, mask hits, early catches, cache and cooldown")
+      try levels(kind, on: screen)
+      print(
+        "PASS · \(kind.name) 8 pranks, 3 levels, both edges, mask hits, early catches, cache and cooldown")
     }
+  }
+
+  private static func levels(_ kind: PetKind, on screen: CGRect) throws {
+    let suite = "gugu.prank.test." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: suite)!
+    defer { prefs.removePersistentDomain(forName: suite) }
+    let store = PetStore(prefs: prefs)
+    let key = kind.key("lessMischief")
+    prefs.set(true, forKey: key)
+    let legacy = store.load(kind, bounds: screen, size: 144)
+    assert(!legacy.playful && legacy.level == .gentle)
+    prefs.set(false, forKey: key)
+    assert(store.load(kind, bounds: screen, size: 144).level == .playful)
+
+    var m = Personality()
+    m.mischief = 1
+    for level in MischiefLevel.allCases {
+      let p = Pet(bounds: screen, size: 144, memory: m, kind: kind)
+      p.level = level
+      store.save(p)
+      assert(store.load(kind, bounds: screen, size: 144).level == level)
+      let expected: [Prank] =
+        level == .gentle
+        ? [.freeze, .twins]
+        : (level == .playful ? [.freeze, .twins, .folder, .rocket, .pointers] : Prank.allCases)
+      assert(level.repertoire == expected)
+      assert(level.cooldown == [180.0, 120.0, 60.0][level.rawValue - 1])
+      assert(level.repertoire.count == [2, 5, 8][level.rawValue - 1])
+      for previous in Prank.allCases {
+        assert(level.idleChoices(after: previous) == expected.filter { $0 != previous && $0 != .flop })
+      }
+      var brain = Mind()
+      brain.started(.stunt, at: 0)
+      func choices(_ time: Double) -> [Intention] {
+        brain.options(
+          m, at: time, near: false, canClimb: false, awayFromHome: false, busy: false,
+          playful: true, level: level, kind: kind
+        ).map(\.0)
+      }
+      assert(!choices(level.cooldown - 1).contains(.stunt))
+      assert(choices(level.cooldown).contains(.stunt))
+      if level == .gentle { assert(!choices(200).contains(.play(.steal))) }
+      for allowed in [true, false] {
+        let q = Pet(bounds: screen, size: 144, memory: m, kind: kind)
+        q.level = level
+        q.tick(1)
+        let left = CGPoint(x: q.point.x - q.h, y: q.point.y + q.h * 0.5)
+        let right = CGPoint(x: q.point.x + q.h, y: left.y)
+        q.observePointer(left, elapsed: 0.08)
+        q.observePointer(right, elapsed: 0.08, allowFlop: allowed)
+        assert((q.mode == .stunt(.flop)) == (allowed && level == .wild))
+        if q.mode == .stunt(.flop) {
+          q.tick(2.06)
+          assert(q.look.pose == .wail && !q.realPointerAct)
+          q.touch(head: true)
+          q.tick(1.5)
+          q.memory.mischief = 1
+          q.observePointer(left, elapsed: 0.08)
+          assert(q.scene == nil)
+        }
+      }
+    }
+    if kind != .baby { assert(store.load(.baby, bounds: screen, size: 144).level == .playful) }
   }
 }
 

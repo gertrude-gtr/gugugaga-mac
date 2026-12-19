@@ -132,13 +132,14 @@ enum PackageTests {
     for _ in 0..<60 { pet.tick(1 / 60) }
     assert(pet.mode == .idle && pet.point.y == area.minY)
     pet.playful = false
+    pet.level = .wild
     store.save(pet)
     let restored = library.restored()!
     assert(restored.manifest.id == m.id)
     assert(!store.load(kind, bounds: area, size: 144).playful)
     assert(store.load(.baby, bounds: area, size: 144).memory.bond == 0)
     let second = store.load(other, bounds: area, size: 144)
-    assert(second.memory.bond == 0 && second.playful)
+    assert(second.memory.bond == 0 && second.playful && second.level == .playful)
     second.touch(head: true)
     assert(second.mode == .routine("tap"))
     second.walk(to: -100)
@@ -152,6 +153,7 @@ enum PackageTests {
     try library.install(updated, replacing: true)
     assert(
       library.restored()?.manifest.name == "噗芽 2"
+        && store.load(kind, bounds: area, size: 144).level == .wild
         && store.load(kind, bounds: area, size: 144).memory.bond > 0)
     let file = folder.appendingPathComponent(m.id + ".pet")
     try cat.encoded().write(to: file)

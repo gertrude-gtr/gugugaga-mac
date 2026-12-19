@@ -12,7 +12,12 @@ extension Pet {
     if case .stunt(let trick) = mode {
       guard scene?.caught == nil, previous < trick.cue, t >= trick.cue else { return nil }
       if kind.manifest != nil { return .hello }
-      return trick == .rocket ? .surprised : .cheeky
+      switch trick {
+      case .flop: return .upset
+      case .rocket, .freeze: return .surprised
+      case .wash: return .question
+      default: return .cheeky
+      }
     }
     if case .routine = mode { return previous == 0 ? .hello : nil }
     guard case .act(let gag) = mode else { return nil }

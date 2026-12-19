@@ -125,9 +125,18 @@ struct Mind {
     }
   }
 
+  func canPrank(_ m: Personality, at now: Double, level: MischiefLevel) -> Bool {
+    guard now - lastPrank >= level.cooldown, now - lastMoved >= 12,
+      now - lastShow >= 24, m.energy > 0.12 + m.habits.drowsiness * 0.09,
+      m.mischief >= level.threshold else { return false }
+    return [Habits.Event.fell, .comforted, .stroked, .teased].allSatisfy {
+      m.habits.age(of: $0, at: now) >= 45
+    }
+  }
+
   func options(
     _ m: Personality, at now: Double, near: Bool, canClimb: Bool, awayFromHome: Bool,
-    busy: Bool, playful: Bool, reacting: Bool = false, kind: PetKind = .baby
+    busy: Bool, playful: Bool, level: MischiefLevel = .playful, reacting: Bool = false, kind: PetKind = .baby
   ) -> [(Intention, Double)] {
     let h = m.habits
     let sleepAt = 0.12 + h.drowsiness * 0.09
@@ -154,11 +163,11 @@ struct Mind {
       }
     }
     guard now - lastShow >= (playful ? 24 : 28), fell > 12 else { return choices }
-    if playful && !reacting && !near && !moving && m.mischief >= 0.7
-      && now - lastPrank >= 120 && min(pat, teased, fell) >= 45
+    if playful && !reacting && !near && canPrank(m, at: now, level: level)
     {
       // Match the other shows' baseline so a learned favorite still wins.
-      choices.append((.stunt, 0.12 + 0.61 * m.mischief + 0.11 * h.curiosity))
+      let bonus: Double = level == .wild ? 0.15 : (level == .gentle ? 0.02 : 0.05)
+      choices.append((.stunt, 0.07 + bonus + 0.61 * m.mischief + 0.11 * h.curiosity))
     }
     if kind.manifest != nil {
       if playful && now - lastShow >= 55 && (!reacting || near) {
@@ -169,7 +178,7 @@ struct Mind {
     // A deliberate hover can tempt her. Recent comfort and teasing win first,
     // and a dismissed trick has to regain the user's approval.
     if reacting {
-      if playful && near && m.mischief >= 0.50 && h.bias(for: .steal) >= 0
+      if playful && level != .gentle && near && m.mischief >= 0.50 && h.bias(for: .steal) >= 0
         && now - lastSocial > 18 && now - (lastPlayed[.steal] ?? -.infinity) >= 65
       {
         choices.append((.play(.steal), 1.30))
@@ -177,6 +186,9 @@ struct Mind {
       return choices
     }
     for gag in kind.tricks {
+      if (!playful || level == .gentle) && [.steal, .prank, .pig, .fishPeek].contains(gag) {
+        continue
+      }
       guard now - (lastPlayed[gag] ?? -.infinity) >= ((gag == .pig || gag == .fishPeek) ? 120 : 65)
       else { continue }
       var value = 0.07 + 0.61 * m.mischief + 0.11 * h.curiosity + 0.31 * h.bias(for: gag)

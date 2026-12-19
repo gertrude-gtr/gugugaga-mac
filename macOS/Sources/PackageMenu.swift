@@ -85,12 +85,14 @@ extension Companion {
 
   func addPackages(to menu: NSMenu) {
     let names = library.names
+    let titles = PetKind.builtIns.map(\.name) + Array(names.values)
+      + ["导入角色包…", "导出当前角色包…", "移除角色包"]
+    let counts = Dictionary(grouping: titles, by: { $0 }).mapValues(\.count)
     let removal = NSMenuItem(title: "移除角色包", action: nil, keyEquivalent: "")
     let choices = NSMenu()
-    if !names.isEmpty { menu.addItem(.separator()) }
     for id in names.keys.sorted() {
       let name = names[id]!
-      let title = name + "  ·  " + id
+      let title = counts[name] == 1 ? name : name + "  ·  " + id
       menu.addItem(
         MenuCommand(title, checked: pet.kind.manifest?.id == id) { [unowned self] in
           guard pet.kind.manifest?.id != id else { return }

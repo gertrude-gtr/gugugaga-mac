@@ -319,6 +319,7 @@ final class PetView: NSView {
   // Keep the panel still while the pet moves inside it. Core Animation can move
   // the existing textures without asking AppKit to redraw or resize the window.
   private var propLayers = [CALayer]()
+  private var frontLayers = [CALayer]()
   private let bodyLayer = CALayer()
   private let shoeLayer = CALayer()
   override init(frame frameRect: NSRect) {
@@ -336,6 +337,7 @@ final class PetView: NSView {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     for layer in propLayers { layer.contents = nil }
+    for layer in frontLayers { layer.contents = nil }
     bodyLayer.contents = nil
     shoeLayer.contents = nil
     look = nil
@@ -391,19 +393,25 @@ final class PetView: NSView {
       }
     }
     let origin = window.frame.origin
-    while propLayers.count < adjusted.props.count {
-      let extra = CALayer()
-      layer?.insertSublayer(extra, below: bodyLayer)
-      propLayers.append(extra)
+    func paintProps(front: Bool, layers: inout [CALayer]) {
+      var index = 0
+      for prop in adjusted.props where prop.graphic.foreground == front {
+        if index == layers.count {
+          let extra = CALayer()
+          layer?.insertSublayer(extra, below: front ? shoeLayer : bodyLayer)
+          layers.append(extra)
+        }
+        let extra = layers[index]
+        extra.opacity = Float(prop.opacity)
+        place(
+          extra, sprite: atlas.propSprite(prop), rect: atlas.propRect(prop), origin: origin,
+          flip: prop.flip, angle: prop.angle)
+        index += 1
+      }
+      for layer in layers.dropFirst(index) { layer.contents = nil }
     }
-    for (index, prop) in adjusted.props.enumerated() {
-      let layer = propLayers[index]
-      layer.opacity = Float(prop.opacity)
-      place(
-        layer, sprite: atlas.propSprite(prop), rect: atlas.propRect(prop), origin: origin,
-        flip: prop.flip, angle: prop.angle)
-    }
-    for layer in propLayers.dropFirst(adjusted.props.count) { layer.contents = nil }
+    paintProps(front: false, layers: &propLayers)
+    paintProps(front: true, layers: &frontLayers)
     place(bodyLayer, sprite: atlas.sprite(adjusted), rect: body, origin: origin, flip: adjusted.flip)
     if let shoe = adjusted.shoe {
       let sprite = atlas[.looseShoe]
@@ -440,10 +448,14 @@ extension Atlas {
         in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
       ctx.restoreGState()
     }
-    for prop in look.props {
-      layer(propSprite(prop), propRect(prop), angle: prop.angle, flip: prop.flip, alpha: prop.opacity)
+    func props(front: Bool) {
+      for prop in look.props where prop.graphic.foreground == front {
+        layer(propSprite(prop), propRect(prop), angle: prop.angle, flip: prop.flip, alpha: prop.opacity)
+      }
     }
+    props(front: false)
     layer(sprite(look), bodyRect(look))
+    props(front: true)
     if let shoe = look.shoe {
       let w = shoe.height * self[.looseShoe].aspect
       layer(

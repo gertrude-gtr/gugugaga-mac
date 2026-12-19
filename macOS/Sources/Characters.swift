@@ -101,6 +101,8 @@ struct PetStore {
     let pet = Pet(bounds: bounds, size: size, memory: memory, kind: kind)
     pet.autoClimb = !prefs.bool(forKey: kind.key("noClimb"))
     pet.playful = !prefs.bool(forKey: kind.key("lessMischief"))
+    pet.level = MischiefLevel(rawValue: prefs.integer(forKey: kind.key("mischiefLevel")))
+      ?? (pet.playful ? .playful : .gentle)
     return pet
   }
   func save(_ pet: Pet, now: Date = Date()) {
@@ -111,6 +113,7 @@ struct PetStore {
     }
     prefs.set(!pet.autoClimb, forKey: kind.key("noClimb"))
     prefs.set(!pet.playful, forKey: kind.key("lessMischief"))
+    prefs.set(pet.level.rawValue, forKey: kind.key("mischiefLevel"))
     prefs.set(kind.rawValue, forKey: "activePet")
   }
 }

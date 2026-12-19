@@ -1,13 +1,69 @@
 import CoreGraphics
 import Foundation
 
+// A pet's saved level controls spontaneous play. Menu requests always work.
+enum MischiefLevel: Int, CaseIterable {
+  case gentle = 1
+  case playful, wild
+
+  var title: String {
+    switch self {
+    case .gentle: return "乖巧陪伴"
+    case .playful: return "调皮捣蛋"
+    case .wild: return "混世魔王"
+    }
+  }
+  var cooldown: Double {
+    switch self {
+    case .gentle: return 180
+    case .playful: return 120
+    case .wild: return 60
+    }
+  }
+  var threshold: Double {
+    switch self {
+    case .gentle: return 0.82
+    case .playful: return 0.70
+    case .wild: return 0.52
+    }
+  }
+  var repertoire: [Prank] {
+    Prank.allCases.filter { $0.level.rawValue <= rawValue }
+  }
+  var hint: String {
+    let names = Prank.allCases.filter { $0.level == self }.map(\.rawValue).joined(separator: "、")
+    return (self == .gentle ? "" : "加上") + names
+      + "\n共 \(repertoire.count) 个动作，自动触发至少间隔 \(Int(cooldown / 60)) 分钟"
+  }
+  func idleChoices(after previous: Prank?) -> [Prank] {
+    repertoire.filter { $0 != previous && $0 != .flop }
+  }
+}
+
 enum Prank: String, CaseIterable {
+  case freeze = "假装死机"
+  case twins = "分身捉迷藏"
+  case folder = "偷吃桌面图标"
   case rocket = "屁屁火箭"
   case pointers = "喷出一窝鼠标"
-  case twins = "分身捉迷藏"
+  case wash = "越擦越脏"
+  case flop = "鼠标碰瓷"
+  case poop = "偷偷拉屎"
 
+  var level: MischiefLevel {
+    switch self {
+    case .freeze, .twins: return .gentle
+    case .folder, .rocket, .pointers: return .playful
+    case .wash, .flop, .poop: return .wild
+    }
+  }
   var duration: Double {
     switch self {
+    case .freeze: return 5.2
+    case .folder: return 6.0
+    case .wash: return 8.8
+    case .flop: return 5.8
+    case .poop: return 10.5
     case .rocket: return 4.5
     case .pointers: return 7.8
     case .twins: return 7.2
@@ -15,20 +71,54 @@ enum Prank: String, CaseIterable {
   }
   var cue: Double {
     switch self {
+    case .freeze: return 3.63
+    case .folder: return 1.85
+    case .wash: return 3.68
+    case .flop: return 1.52
+    case .poop: return 2.0
     case .rocket: return 1.36
     case .pointers: return 0.82
     case .twins: return 2.95
     }
   }
+  var targets: Int {
+    switch self {
+    case .pointers: return 4
+    case .twins: return 2
+    case .folder, .poop: return 1
+    case .wash: return 3
+    default: return 0
+    }
+  }
+  func cadence(at t: Double) -> Double {
+    switch self {
+    case .freeze: return (3.46...4.4).contains(t) ? 60 : 16
+    case .folder: return 30
+    case .wash: return t < 4 ? 60 : 24
+    case .flop: return t < 1.5 ? 60 : 24
+    case .poop: return (1.5...3.5).contains(t) ? 60 : 16
+    case .rocket: return (0.4...2.7).contains(t) ? 60 : 24
+    case .twins: return t < 2.5 || t > 6 ? 60 : 24
+    case .pointers: return t < 2.2 || t > 6.1 ? 60 : 30
+    }
+  }
 }
 
 // The panel, offline renderer and hit test use the exact same geometry.
-// Only a cursor critter or a double has a target. Smoke and stars never intercept clicks.
+// Only interactive props have a target. Smoke, stars and other effects pass clicks through.
 struct StageProp: Equatable {
   enum Graphic: Equatable {
     case twin(Pose, Int?)
     case pointer(Int)
-    case puff, star
+    case puff, star, spinner, sponge, paw, poop, tear
+    case folder(Int)
+
+    var foreground: Bool {
+      switch self {
+      case .folder, .sponge, .paw, .tear: return true
+      default: return false
+      }
+    }
   }
   let graphic: Graphic
   let center: CGPoint
@@ -58,9 +148,21 @@ struct PrankScene {
   }
 
   var status: String {
-    if cleared { return "一个都没跑掉！" }
+    if cleared {
+      switch trick {
+      case .wash: return "终于擦干净啦"
+      case .poop: return "谢谢你帮我铲掉"
+      case .folder: return "还给你嘛"
+      default: return "一个都没跑掉！"
+      }
+    }
     if caught != nil { return "怎么被你看见了" }
     switch trick {
+    case .freeze: return "卡住了？点一下试试"
+    case .folder: return "快抢回文件夹！"
+    case .wash: return "点掉小脏爪 · \(popped.count) / 3"
+    case .flop: return "就是这只鼠标撞的我！"
+    case .poop: return "谁来铲一下？"
     case .rocket: return "刚才谁放的？"
     case .twins: return "偷看的那只是真的"
     case .pointers: return "点掉小箭头 · \(popped.count) / 4"
@@ -70,10 +172,10 @@ struct PrankScene {
   mutating func tap(_ target: Int?, at time: Double) {
     guard caught == nil else { return }
     if let id = target {
-      let total = trick == .pointers ? 4 : (trick == .twins ? 2 : 0)
+      let total = trick.targets
       guard (0..<total).contains(id), popped[id] == nil else { return }
       popped[id] = time
-      guard trick == .pointers && popped.count == total else { return }
+      guard trick != .twins && popped.count == total else { return }
       cleared = true
     }
     caught = time
@@ -93,7 +195,8 @@ struct PrankScene {
     case .twins:
       if (1.25..<1.80).contains(time) { return 1.80 }
       return (1.84..<2.38).contains(time) ? 2.38 : time
-    case .pointers: return time
+    case .flop: return (0.30..<1.17).contains(time) ? 1.17 : time
+    case .pointers, .folder, .poop, .wash, .freeze: return time
     }
   }
 
@@ -126,9 +229,9 @@ struct PrankScene {
       let progress: Double
       switch p {
       case .calm, .glance, .smirk: (key, progress) = ("idle", 0)
-      case .lid, .blink, .cover: (key, progress) = ("sleep", 0)
+      case .lid, .blink, .cover, .asleep: (key, progress) = ("sleep", 0)
       case .airborne, .surprised, .inhale: (key, progress) = ("fall", 0)
-      case .brace, .knees, .impact, .plop: (key, progress) = ("land", 0)
+      case .brace, .knees, .impact, .plop, .crouch: (key, progress) = ("land", 0)
       case .grin, .cheeks, .tongue: (key, progress) = ("pat", 0.5)
       case .achoo: (key, progress) = ("tap", 0.44)
       case .spy, .caught: (key, progress) = ("tap", 0.69)
@@ -144,9 +247,15 @@ struct PrankScene {
     let margin = min(
       bounds.width / 2, trick == .pointers ? max(pad, pointerReach + h * 0.23) : pad + spacing)
     let middle = min(bounds.maxX - margin, max(bounds.minX + margin, center))
-    let stageX = trick == .rocket ? safe(center + direction * 0.56 * h) : middle
+    let stageX: CGFloat
+    switch trick {
+    case .rocket, .poop, .flop: stageX = safe(center + direction * 0.56 * h)
+    case .pointers, .twins, .wash: stageX = middle
+    case .folder, .freeze: stageX = center
+    }
     let extent = max(1.58 * h, spacing + pad + h * 0.25, pointerReach + 0.38 * h)
-    a.stage = CGRect(x: stageX - extent, y: floor - offset, width: extent * 2, height: 2.05 * h + offset)
+    let bottom = offset * (trick == .wash ? 1.39 : 1)
+    a.stage = CGRect(x: stageX - extent, y: floor - bottom, width: extent * 2, height: 2.05 * h + bottom)
     func sparks(x: CGFloat, y: CGFloat, age: Double) {
       guard (0..<0.38).contains(age) else { return }
       let u = age / 0.38
@@ -160,9 +269,146 @@ struct PrankScene {
       }
     }
 
+    // Freeze the choreography at the catch. Continue the response and its particles.
+    let time = caught.map { min(t, revealTime($0)) } ?? t
     switch trick {
+    case .freeze:
+      // Every part but the tiny loading wheel goes still until the surprise.
+      a.pose = pose([
+        (0, .glance), (0.22, .twitch), (0.38, .surprised), (0.58, .lid),
+        (3.44, .spy), (3.62, .airborne), (4.13, .knees), (4.34, .tongue), (4.8, .grin),
+      ])
+      if reveal < 0 {
+        if (0.58..<3.46).contains(t) {
+          a.props.append(
+            StageProp(
+              .spinner, center, floor + h * 1.19, h * 0.29,
+              angle: -(t * 12).rounded(.down) * .pi / 5))
+        }
+        a.y += h * 0.47 * hop((t - 3.62) / 0.51)
+        sparks(x: center, y: floor + h * 1.41, age: t - 3.62)
+      }
+    case .folder:
+      a.pose = pose([
+        (0, .glance), (0.44, .smirk), (0.83, .cheeks), (1.26, .inhale),
+        (1.67, .blink), (1.92, .cheeks), (2.49, .inhale), (2.76, .blink),
+        (3.0, .cheeks), (3.4, .smirk), (3.92, .caught), (4.45, .cover),
+        (4.9, .spy), (5.41, .tongue),
+      ])
+      if reveal < 0 && (0.28..<4.54).contains(t) {
+        let take = ease((t - 0.28) / 0.68)
+        let hide = ease((t - 4.03) / 0.51)
+        let bite = hop((t - 1.35) / 0.64) + hop((t - 2.44) / 0.64)
+        let bites = t < 1.67 ? 0 : t < 2.76 ? 1 : 2
+        let x = safe(center + direction * h * (0.66 - take * 0.56 - 0.09 * bite))
+        let y = floor + h * (0.19 + take * 0.15 + bite * 0.12 - hide * 0.15)
+        let size = h * 0.43 * (1 - hide)
+        a.props.append(
+          StageProp(
+            .folder(bites), x, y, size,
+            angle: direction * (0.15 + 0.12 * sin(5 * t) - bite * 0.44), opacity: min(take * 3, 1),
+            target: 0))
+        for at in [1.67, 2.76] { sparks(x: x + direction * h * 0.13, y: y + h * 0.13, age: t - at) }
+      }
+    case .wash:
+      // The sponge leaves a print at each change of direction. Prints are
+      // independently clickable and stay at the original contact points.
+      let approach = ease(time / 0.55)
+      let retreat = ease((time - 3.35) / 0.58)
+      let zoom = (approach - retreat) * (1 - ease(reveal / 0.26))
+      a.x = center + (middle - center) * approach
+      a.size = h * (1 + 0.39 * zoom)
+      a.y = floor - a.size * (m?.footOffset ?? 0)
+      a.pose = pose([
+        (0, .smirk), (0.30, .cheeks), (0.95, .grin), (1.43, .glare),
+        (1.95, .cheeks), (2.42, .glare), (2.90, .grin), (3.41, .surprised),
+        (4.21, .unsure), (5.28, .spy), (6.25, .glance), (7.45, .cover), (8.4, .grin),
+      ])
+      let stops: [(Double, CGFloat, CGFloat)] = [
+        (0.45, -0.28, 0.52), (1.16, 0.73, 0.96), (2.00, -0.78, 0.72),
+        (2.84, 0.65, 0.34), (3.45, -0.1, 0.39),
+      ]
+      for i in 0..<3 {
+        let (at, dx, dy) = stops[i + 1]
+        guard t >= at else { continue }
+        let x = middle + h * dx
+        let y = floor + h * dy
+        if let when = popped[i] {
+          sparks(x: x, y: y, age: t - when)
+        } else if reveal < 0 {
+          a.props.append(
+            StageProp(
+              .paw, x, y, h * (0.35 + 0.08 * hop((t - at) / 0.22)),
+              angle: i == 1 ? 0.42 : -0.32, opacity: 1 - ease((t - 8.03) / 0.54), target: i))
+        }
+      }
+      if reveal < 0 && (0.45..<3.45).contains(t) {
+        let index = stops.lastIndex(where: { $0.0 <= t })!
+        let (at, x, y) = stops[index]
+        let (end, xx, yy) = stops[index + 1]
+        let u = ease((t - at) / (end - at))
+        let size = 0.41 * h * ease((t - 0.45) / 0.21) * (1 - ease((t - 3.13) / 0.32))
+        a.props.append(
+          StageProp(
+            .sponge, middle + h * (x + (xx - x) * u),
+            floor + h * (y + (yy - y) * u + 0.09 * hop(u)), size, angle: 0.36 * sin(t * 8)))
+      }
+    case .flop:
+      let flight = (time - 0.30) / 0.87
+      a.x = safe(center + direction * h * (1.03 * ease(flight) + 0.09 * ease((time - 1.17) / 0.24)))
+      a.y += h * 0.61 * hop(flight)
+      a.flip = direction < 0
+      a.pose = pose([
+        (0, .glance), (0.14, .surprised), (0.30, .airborne), (0.94, .surprised),
+        (1.17, .impact), (1.29, .plop), (1.6, .misty), (1.85, .wail), (2.5, .sob),
+        (3.0, .peekEye), (3.38, .wail), (4.0, .peekEye), (4.57, .wipe),
+        (4.88, .pushUp), (5.13, .smirk), (5.46, .tongue),
+      ])
+      if reveal < 0 {
+        let flee = ease((t - 3.96) / 0.55)
+        let x = safe(center + direction * h * (0.22 * ease(t / 0.32) - 0.21 * flee))
+        if flee < 1 {
+          a.props.append(
+            StageProp(
+              .pointer(1), x, floor + h * (0.54 + 0.07 * sin(t * 5) + 0.4 * flee),
+              0.29 * h * (1 - flee), angle: 0.24 * sin(t * 10), flip: direction > 0))
+        }
+        sparks(x: center, y: floor + h * 0.62, age: t - 0.28)
+        for at in [1.88, 2.16, 2.56, 3.40, 3.72] {
+          let u = (t - at) / 0.51
+          guard (0..<1).contains(u) else { continue }
+          for d: CGFloat in [-1, 1] {
+            a.props.append(
+              StageProp(
+                .tear, a.x + d * h * (0.12 + 0.23 * u),
+                floor + h * (0.55 - 0.42 * u + 0.09 * hop(u)), 0.11 * h, angle: d * (0.64 - u),
+                opacity: 1 - u * u))
+          }
+        }
+      }
+    case .poop:
+      let leave = ease((time - 1.83) / 1.36)
+      a.x = safe(center + direction * h * 1.12 * leave)
+      a.flip = direction < 0
+      a.pose = pose([
+        (0, .glance), (0.48, .knees), (0.78, .glare), (1.00, .knees),
+        (1.24, .brace), (1.53, .knees), (1.82, .surprised), (2.05, .stride1),
+        (2.20, .stride3), (2.35, .stride5), (2.50, .stride7), (2.65, .stride1),
+        (2.80, .stride3), (2.95, .stride5), (3.10, .stride7), (3.23, .glance),
+        (4.1, .cover), (4.68, .spy), (5.45, .smirk), (6.9, .glance),
+        (8.2, .cover), (9.22, .spy), (9.97, .grin),
+      ])
+      if reveal < 0 {
+        a.y += h * (0.14 * hop((t - 1.82) / 0.36) + 0.025 * abs(sin(leave * 4 * .pi)))
+        if (1.70..<10.20).contains(t) {
+          let size =
+            h * (0.41 + 0.075 * hop((t - 1.9) / 0.35)) * ease((t - 1.7) / 0.31)
+            * (1 - ease((t - 9.65) / 0.55))
+          a.props.append(
+            StageProp(.poop, center, floor + size * 0.5, size, angle: 0.065 * sin(t * 5), target: 0))
+        }
+      }
     case .rocket:
-      let time = caught.map { min(t, revealTime($0)) } ?? t
       let flight = (time - 1.24) / 0.86
       let push = ease(flight) + 0.12 * ease((time - 2.10) / 0.21)
       a.x = safe(center + h * direction * push)
@@ -273,6 +519,12 @@ struct PrankScene {
               ? .spy
               : reveal < 1.19 ? .tongue : .grin
       a.y += h * (cleared ? 0.24 : 0.115) * hop((reveal - 0.78) / 0.38)
+      if trick == .freeze {
+        a.pose = reveal < 0.43 ? .surprised : (reveal < 0.98 ? .tongue : .grin)
+        a.y += h * 0.48 * hop(reveal / 0.43)
+      } else if trick == .flop {
+        a.pose = reveal < 0.25 ? .peekEye : (reveal < 0.54 ? .pushUp : (reveal < 1.0 ? .tongue : .grin))
+      }
       sparks(x: a.x, y: floor + h * 1.03, age: reveal)
     }
     if let m {

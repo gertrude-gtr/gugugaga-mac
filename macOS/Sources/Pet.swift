@@ -144,6 +144,7 @@ final class Pet {
   var mouseX: CGFloat = 0
   var autoClimb = true
   var playful = true
+  var level: MischiefLevel = .playful
   private(set) var realPointerAct = false
   private(set) var scene: PrankScene?
   private var lastPrank: Prank?
@@ -461,7 +462,8 @@ final class Pet {
     self.suggested = nil
   }
   // Only the current and previous cursor sample are needed, neither is persisted.
-  func observePointer(_ p: CGPoint, elapsed dt: Double) {
+  func observePointer(_ p: CGPoint, elapsed dt: Double, allowFlop: Bool = true) {
+    let previous = lastPointer
     let moved = lastPointer.map { hypot(p.x - $0.x, p.y - $0.y) > 2 } ?? false
     lastPointer = p
     motionTime = min(1, max(0, motionTime + (moved ? dt : -dt * 1.5)))
@@ -471,6 +473,20 @@ final class Pet {
     let near = hypot(p.x - point.x, p.y - point.y - h * 0.6) < h * (nearMouse ? 1.55 : 1.35)
     if !near || busy { nearSince = nil } else if !nearMouse && mode == .idle { nearSince = clock }
     nearMouse = near
+    // A pass across the belly can happen between two slow idle ticks.
+    // Require a fresh approach, never a stationary pointer, drag or long jump.
+    guard allowFlop, level == .wild, playful, !busy, mode == .idle, t > 0.4,
+      let previous, dt > 0, dt <= 0.25,
+      mind.canPrank(memory, at: moment, level: level) else { return }
+    let dx = p.x - previous.x, dy = p.y - previous.y
+    let travel = hypot(dx, dy)
+    let x = point.x - previous.x, y = point.y + h * 0.49 - previous.y
+    guard travel > h * 0.04, travel < h * 2.5, hypot(x, y) > h * 0.40 else { return }
+    let u = min(1, max(0, (dx * x + dy * y) / (travel * travel)))
+    if hypot(x - u * dx, y - u * dy) <= h * 0.40 {
+      playPrank(.flop)
+      memory.mischief = 0.2
+    }
   }
   private var homeX: CGFloat? {
     guard let home = memory.habits.home else { return nil }
@@ -487,13 +503,13 @@ final class Pet {
     let candidates = mind.options(
       memory, at: moment, near: nearMouse,
       canClimb: plan != nil, awayFromHome: home.map { abs(point.x - $0) > h } ?? false,
-      busy: busy, playful: playful, reacting: reacting, kind: kind)
+      busy: busy, playful: playful, level: level, reacting: reacting, kind: kind)
     let intent = Mind.pick(candidates, roll: Double.random(in: 0..<1))
-    mind.started(intent, at: moment)
+    if intent != .stunt { mind.started(intent, at: moment) }
     switch intent {
     case .stunt:
-      let options = Prank.allCases.filter { $0 != lastPrank }
-      playPrank(options.randomElement() ?? .rocket)
+      guard let next = level.idleChoices(after: lastPrank).randomElement() else { return }
+      playPrank(next)
       memory.mischief = 0.2
     case .showPack: playRoutine("tap")
     case .wait:
@@ -538,12 +554,8 @@ final class Pet {
   // Keep physics responsive while avoiding 60 wakeups/s for a static expression.
   var cadence: Double {
     if let scene {
-      if scene.caught != nil { return 30 }
-      switch scene.trick {
-      case .rocket: return (0.4...2.7).contains(t) ? 60 : 24
-      case .twins: return t < 2.5 || t > 6 ? 60 : 24
-      case .pointers: return t < 2.2 || t > 6.1 ? 60 : 30
-      }
+      if scene.caught != nil { return scene.trick == .freeze ? 60 : 30 }
+      return scene.trick.cadence(at: t)
     }
     if let m = kind.manifest {
       let clip = m.clips[packState] ?? m.clips["idle"]!
@@ -579,7 +591,8 @@ final class Pet {
     t += dt
     memory.grudge = max(0, memory.grudge - dt / 180)
     memory.energy = min(1, max(0, memory.energy + (mode == .sleep ? dt / 26 : -dt / 360)))
-    memory.mischief = min(1, memory.mischief + dt / (playful ? 36 : 55))
+    let recharge: Double = !playful || level == .gentle ? 55 : (level == .wild ? 27 : 36)
+    memory.mischief = min(1, memory.mischief + dt / recharge)
     if clock >= nextBlink {
       blinkEnd = clock + 0.19
       nextBlink = clock + Double.random(in: 2.3...5.6)

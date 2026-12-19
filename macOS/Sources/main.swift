@@ -299,7 +299,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var p = NSEvent.mouseLocation
     if playing && (startMouse == nil || pet.mode == .carried) {
       var dt = wasCovered || previousMode != pet.mode ? 0 : elapsed
-      if ride == nil { pet.observePointer(p, elapsed: dt) }
+      if ride == nil {
+        let allowFlop = !pass && !fullscreen && time >= armedUntil && NSEvent.pressedMouseButtons == 0
+        pet.observePointer(p, elapsed: dt, allowFlop: allowFlop)
+      }
       if pet.cadence == 2 {
         lastSleepTick += dt
         if lastSleepTick < 0.49 {
@@ -487,40 +490,80 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let info = NSMenuItem(title: pet.kind.name + "  ·  " + status, action: nil, keyEquivalent: "")
     m.addItem(info)
     m.addItem(characterMenu())
-    let tricks = NSMenuItem(title: "恶作剧", action: nil, keyEquivalent: "")
-    let submenu = NSMenu()
-    for trick in Prank.allCases {
-      submenu.addItem(MenuCommand(trick.rawValue, checked: pet.mode == .stunt(trick)) { [unowned self] in
-        wake()
-        pet.playPrank(trick)
+    let intensity = NSMenuItem(title: "调皮程度", action: nil, keyEquivalent: "")
+    let levels = NSMenu()
+    for level in MischiefLevel.allCases {
+      let choice = MenuCommand(level.title, checked: pet.level == level) { [unowned self] in
+        pet.level = level
+        save()
+      }
+      choice.toolTip = level.hint
+      levels.addItem(choice)
+    }
+    intensity.submenu = levels
+    m.addItem(intensity)
+    m.addItem(playMenu())
+    m.addItem(settingsMenu())
+    m.addItem(.separator())
+    m.addItem(
+      MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in
+        cancelPointerPlay()
+        paused.toggle()
+        if !paused { pet.syncTime(to: Date()) }
+        if paused { sound?.stop() }
+        lastTime = now
+        scheduleTicks()
+      })
+    m.addItem(
+      MenuCommand(hidden ? "显示咕咕嘎嘎" : "暂时隐藏") { [unowned self] in
+        cancelPointerPlay()
+        hidden.toggle()
+        if hidden {
+          sound?.stop()
+          sound = nil
+          save()
+          view.releasePose()
+          view.atlas.clear()
+        } else {
+          pet.syncTime(to: Date())
+          refresh()
+        }
+        lastTime = now
+        nextScan = 0
         draw()
         scheduleTicks()
       })
+    m.addItem(.separator())
+    m.addItem(MenuCommand("退出咕咕嘎嘎") { NSApp.terminate(nil) })
+  }
+
+  private func showPrank(_ trick: Prank) {
+    wake()
+    pet.playPrank(trick)
+    draw()
+    scheduleTicks()
+  }
+
+  private func playMenu() -> NSMenuItem {
+    let root = NSMenuItem(title: "陪我玩", action: nil, keyEquivalent: "")
+    let menu = NSMenu()
+    let tricks = NSMenuItem(title: "恶作剧", action: nil, keyEquivalent: "")
+    let submenu = NSMenu()
+    menu.addItem(MenuCommand("随机来一个") { [unowned self] in
+      if let next = pet.level.repertoire.filter({ pet.mode != .stunt($0) }).randomElement() {
+        showPrank(next)
+      }
+    })
+    for trick in Prank.allCases {
+      let choice = MenuCommand(trick.rawValue, checked: pet.mode == .stunt(trick)) { [unowned self] in
+        showPrank(trick)
+      }
+      let active = pet.playful && pet.level.rawValue >= trick.level.rawValue
+      choice.toolTip = trick.level.title + " · " + (active ? "会主动玩" : "仅点播")
+      submenu.addItem(choice)
     }
     tricks.submenu = submenu
-    m.addItem(tricks)
-    m.addItem(habitsMenu())
-    if pet.kind.manifest == nil { m.addItem(pointerMenu()) }
-    m.addItem(
-      MenuCommand("调皮一点", checked: pet.playful) { [unowned self] in
-        pet.playful.toggle()
-        save()
-      })
-    m.addItem(.separator())
-    m.addItem(
-      MenuCommand("爬到窗沿上") { [unowned self] in
-        wake()
-        refresh()
-        if let plan = pet.bestRoute(pet.ledges) { pet.climb(plan) } else { showDemo() }
-      })
-    m.addItem(MenuCommand("打开练习窗台") { [unowned self] in showDemo() })
-    if pet.route != nil {
-      m.addItem(
-        MenuCommand("跳下来") { [unowned self] in
-          wake()
-          pet.drop()
-        })
-    }
+    menu.addItem(tricks)
     let play = NSMenuItem(title: "表演一下", action: nil, keyEquivalent: "")
     let gags = NSMenu()
     for gag in pet.kind.acts {
@@ -545,7 +588,35 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
     }
     play.submenu = gags
-    m.addItem(play)
+    menu.addItem(play)
+    menu.addItem(.separator())
+    menu.addItem(
+      MenuCommand("爬到窗沿上") { [unowned self] in
+        wake()
+        refresh()
+        if let plan = pet.bestRoute(pet.ledges) { pet.climb(plan) } else { showDemo() }
+      })
+    menu.addItem(MenuCommand("打开练习窗台") { [unowned self] in showDemo() })
+    if pet.route != nil {
+      menu.addItem(
+        MenuCommand("跳下来") { [unowned self] in
+          wake()
+          pet.drop()
+        })
+    }
+    root.submenu = menu
+    return root
+  }
+
+  private func settingsMenu() -> NSMenuItem {
+    let root = NSMenuItem(title: "设置", action: nil, keyEquivalent: "")
+    let m = NSMenu()
+    m.addItem(MenuCommand("自动恶作剧", checked: pet.playful) { [unowned self] in
+      pet.playful.toggle()
+      save()
+    })
+    m.addItem(habitsMenu())
+    if pet.kind.manifest == nil { m.addItem(pointerMenu()) }
     m.addItem(.separator())
     let sizes = NSMenuItem(title: "桌宠大小", action: nil, keyEquivalent: "")
     let choices = NSMenu()
@@ -593,34 +664,6 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         scheduleTicks()
       })
     m.addItem(
-      MenuCommand(paused ? "继续活动" : "暂停活动") { [unowned self] in
-        cancelPointerPlay()
-        paused.toggle()
-        if !paused { pet.syncTime(to: Date()) }
-        if paused { sound?.stop() }
-        lastTime = now
-        scheduleTicks()
-      })
-    m.addItem(
-      MenuCommand(hidden ? "显示咕咕嘎嘎" : "暂时隐藏") { [unowned self] in
-        cancelPointerPlay()
-        hidden.toggle()
-        if hidden {
-          sound?.stop()
-          sound = nil
-          save()
-          view.releasePose()
-          view.atlas.clear()
-        } else {
-          pet.syncTime(to: Date())
-          refresh()
-        }
-        lastTime = now
-        nextScan = 0
-        draw()
-        scheduleTicks()
-      })
-    m.addItem(
       MenuCommand("回到鼠标所在屏幕") { [unowned self] in
         wake()
         pass = false
@@ -631,8 +674,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateScale()
         pet.reset(screen.visibleFrame)
       })
-    m.addItem(.separator())
-    m.addItem(MenuCommand("退出咕咕嘎嘎") { NSApp.terminate(nil) })
+    root.submenu = m
+    return root
   }
 }
 let app = NSApplication.shared
