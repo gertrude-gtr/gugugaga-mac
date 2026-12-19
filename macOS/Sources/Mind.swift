@@ -97,6 +97,7 @@ struct Habits: Codable {
 enum Intention: Equatable {
   case wait, nap, stroll, climb, approach, retreat, home
   case play(Gag)
+  case showPack
 }
 
 // Score only at a decision point. The motion state machine still owns every animation.
@@ -108,6 +109,7 @@ struct Mind {
 
   mutating func started(_ intention: Intention, at time: Double) {
     switch intention {
+    case .showPack: lastShow = time
     case .play(let gag):
       lastShow = time
       lastPlayed[gag] = time
@@ -148,6 +150,12 @@ struct Mind {
       }
     }
     guard now - lastShow >= (playful ? 24 : 28), fell > 12 else { return choices }
+    if kind.manifest != nil {
+      if playful && now - lastShow >= 55 && (!reacting || near) {
+        choices.append((.showPack, 0.14 + 0.36 * m.mischief))
+      }
+      return choices
+    }
     // A deliberate hover can tempt her. Recent comfort and teasing win first,
     // and a dismissed trick has to regain the user's approval.
     if reacting {

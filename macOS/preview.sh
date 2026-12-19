@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 output=$(mktemp -d "${TMPDIR:-/tmp}/GuguDemo.XXXXXXXX")
-xcrun swiftc -O -module-cache-path "${TMPDIR:-/tmp}/gugu-compiler-cache" Sources/Art.swift Sources/Characters.swift Sources/Penguin.swift Sources/Pet.swift Sources/Mind.swift Tests/Preview.swift -o "$output/preview"
+xcrun swiftc -O -module-cache-path "${TMPDIR:-/tmp}/gugu-compiler-cache" Sources/Art.swift Sources/Characters.swift Sources/PetLibrary.swift ../skills/pet-forge/scripts/PetPackage.swift Sources/Penguin.swift Sources/Pet.swift Sources/Mind.swift Tests/Preview.swift -o "$output/preview"
 "$output/preview" "$output/preview.mp4" "$@"
 if [[ "${1:-}" == --penguin ]]; then
   cp "$output/preview.mp4" ../企鹅动作预览.mp4

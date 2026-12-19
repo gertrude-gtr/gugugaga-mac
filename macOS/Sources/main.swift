@@ -20,6 +20,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let smokeSuite = "gugu.test." + UUID().uuidString
   private lazy var prefs = testing ? UserDefaults(suiteName: smokeSuite)! : .standard
   private lazy var store = PetStore(prefs: prefs)
+  var pendingImport: URL?
+  lazy var library: PetLibrary = {
+    let directory = testing
+      ? FileManager.default.temporaryDirectory.appendingPathComponent(smokeSuite)
+      : VoiceClip.personalURL.deletingLastPathComponent().appendingPathComponent("Pets")
+    return PetLibrary(directory: directory, prefs: prefs)
+  }()
   private var voiceURL: URL { pet.kind.recording(beside: VoiceClip.personalURL) }
   private var voiceKey: String { pet.kind.key("personalVoice") }
   var pet: Pet!
@@ -47,8 +54,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard !quiet && playing else { return }
     if sound == nil, let url = Bundle.main.resourceURL {
       sound = Cues(
-        directory: url.appendingPathComponent(pet.kind.voiceFolder),
-        customURL: customVoice ? voiceURL : nil)
+        directory: pet.kind.manifest == nil ? url.appendingPathComponent(pet.kind.voiceFolder) : nil,
+        customURL: customVoice ? voiceURL : nil, packVoice: view.atlas.package?.voice)
       if customVoice && sound?.hasPersonalVoice != true {
         prefs.set(false, forKey: voiceKey)
       }
@@ -75,8 +82,9 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     screen = initial
     let size = prefs.integer(forKey: "height")
+    let restored = library.restored()
     pet = store.load(
-      store.selected, bounds: screen.visibleFrame,
+      restored.map { .imported($0.manifest) } ?? store.selected, bounds: screen.visibleFrame,
       size: [108, 144, 192].contains(size) ? CGFloat(size) : 144)
     hideFull = !prefs.bool(forKey: "showFull")
     quiet = !prefs.bool(forKey: "sounds")
@@ -108,7 +116,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       return m
     }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    loadArt()
+    loadArt(package: restored)
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
@@ -121,27 +129,35 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     observeRideInterruptions()
     nextSave = now + 25
     refresh()
-    pet.perform(pet.kind.greeting)
+    pet.greet()
     draw()
     scheduleTicks()
     lastTime = now
     if testing { smokeTest() }
+    if let file = pendingImport {
+      pendingImport = nil
+      confirmImport(file)
+    }
   }
-  private func loadArt() {
-    view.atlas = Atlas(
-      Bundle.main.resourceURL!.appendingPathComponent(pet.kind.artFolder),
-      pixelHeight: pixelHeight, kind: pet.kind)
+  private func loadArt(package: PetPackage?) {
+    if let package {
+      view.atlas = Atlas(package: package, pixelHeight: pixelHeight)
+    } else {
+      view.atlas = Atlas(
+        Bundle.main.resourceURL!.appendingPathComponent(pet.kind.artFolder),
+        pixelHeight: pixelHeight, kind: pet.kind)
+    }
     item.button?.image = view.atlas.icon(width: 22)
     item.button?.toolTip = "咕咕嘎嘎 · " + pet.kind.name
-    let icon = view.atlas[.grin]
+    let icon = package == nil ? view.atlas[.grin] : view.atlas.sprite(pet.look)
     NSApp.applicationIconImage = NSImage(
       cgImage: icon.bitmap,
       size: NSSize(width: 152 * icon.aspect, height: 152))
     if hidden || covered { view.atlas.clear() }
   }
 
-  private func switchPet(to kind: PetKind) {
-    guard kind != pet.kind else { return }
+  func switchPet(to kind: PetKind, package: PetPackage? = nil) {
+    guard kind.manifest?.id == package?.manifest.id, kind != pet.kind || package != nil else { return }
     cancelPointerPlay()
     allowAutoRide = false
     startMouse = nil
@@ -155,13 +171,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pet = store.load(kind, bounds: screen.visibleFrame, size: height)
     pet.point.x = x
     pet.reset(screen.visibleFrame)
-    loadArt()
+    loadArt(package: package)
     demo?.close()
     demo = nil
     lastSleepTick = 0
     followUntil = 0
     if !hidden { refresh() }
-    if playing { pet.perform(kind.greeting) }
+    if playing { pet.greet() }
     save()
     lastTime = now
     nextSave = now + 25
@@ -172,12 +188,13 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private func characterMenu() -> NSMenuItem {
     let root = NSMenuItem(title: "切换桌宠", action: nil, keyEquivalent: "")
     let menu = NSMenu()
-    for kind in PetKind.allCases {
+    for kind in PetKind.builtIns {
       menu.addItem(
         MenuCommand(kind.name, checked: pet.kind == kind) { [unowned self] in
           switchPet(to: kind)
         })
     }
+    addPackages(to: menu)
     root.submenu = menu
     return root
   }
@@ -206,7 +223,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     prefs.set(!quiet, forKey: "sounds")
   }
   func applicationWillTerminate(_ n: Notification) {
-    if testing { prefs.removePersistentDomain(forName: smokeSuite) } else { save() }
+    if testing {
+      prefs.removePersistentDomain(forName: smokeSuite)
+      try? FileManager.default.removeItem(at: library.directory)
+    } else { save() }
   }
   func refresh() {
     let demoID = demo.flatMap { $0.isVisible && !$0.isMiniaturized ? $0.windowNumber : nil }
@@ -415,7 +435,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let root = NSMenuItem(title: "音源", action: nil, keyEquivalent: "")
     let menu = NSMenu()
     menu.addItem(
-      MenuCommand("内置语气", checked: !customVoice) { [unowned self] in
+      MenuCommand(pet.kind.manifest == nil ? "内置语气" : (view.atlas.package?.voice == nil ? "无声" : "角色包原声"), checked: !customVoice) { [unowned self] in
         usePersonalVoice(false)
       })
     if FileManager.default.fileExists(atPath: voiceURL.path) {
@@ -461,7 +481,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     m.addItem(info)
     m.addItem(characterMenu())
     m.addItem(habitsMenu())
-    m.addItem(pointerMenu())
+    if pet.kind.manifest == nil { m.addItem(pointerMenu()) }
     m.addItem(
       MenuCommand("调皮一点", checked: pet.playful) { [unowned self] in
         pet.playful.toggle()
@@ -492,6 +512,18 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
           draw()
           scheduleTicks()
         })
+    }
+    if let m = pet.kind.manifest {
+      let fallback = ["tap": "点一下", "doubleTap": "连点两下", "pat": "摸摸头", "tease": "逗一逗", "greet": "打招呼"]
+      for key in PetManifest.actions {
+        guard let clip = m.clips[key] else { continue }
+        gags.addItem(MenuCommand(clip.title ?? fallback[key] ?? key) { [unowned self] in
+          wake()
+          pet.playRoutine(key)
+          draw()
+          scheduleTicks()
+        })
+      }
     }
     play.submenu = gags
     m.addItem(play)

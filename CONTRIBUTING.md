@@ -10,6 +10,8 @@
 
 ### PetForge
 
+角色包的打包器和应用共用 `skills/pet-forge/scripts/PetPackage.swift`。修改格式请运行 `./macOS/test.sh` 和 `./skills/pet-forge/scripts/test.sh`，并用 `--smoke-test --test-pet skills/pet-forge/examples/pip/Pip.pet` 检查构建后的应用。
+
 修改 `skills/pet-forge/` 时请阅读[该目录的条款](skills/pet-forge/LICENSE)。提交 PetForge 文字、提示词或示例时，请确认有权允许他人按其中的非商用条件使用、修改与再分发。涉及图片仍需说明来源。试片 HTML 含有完整输入图，请保留在本地。可以提交不含私人文件名和原图的复现步骤。
 
 ## 新角色、图片和音频
@@ -50,7 +52,7 @@
 git archive --format=zip --prefix=gugugaga-code/ -o gugugaga-code.zip HEAD \
   LICENSE LICENSES/PolyForm-Noncommercial-1.0.0.txt ASSETS.md \
   'macOS/Sources/*.swift' 'macOS/Tests/*.swift' 'macOS/*.sh' \
-  macOS/Info.plist macOS/造型预览.html
+  macOS/Info.plist macOS/造型预览.html skills/pet-forge/scripts/PetPackage.swift
 ```
 
 分发代码时按许可正文附许可文本或官方网址，并保留 `LICENSE` 中的 `Required Notice` 和其他适用声明。GitHub 默认的 **Download ZIP** 包含仓库内的角色素材。

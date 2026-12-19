@@ -1,0 +1,170 @@
+import Foundation
+
+enum PackageTests {
+  private static func reject(_ block: () throws -> Void) {
+    do {
+      try block()
+      assertionFailure("Invalid package accepted")
+    } catch {}
+  }
+
+  static func check() throws {
+    let sample = URL(fileURLWithPath: "../skills/pet-forge/examples/pip")
+    let original = try Data(contentsOf: sample.appendingPathComponent("manifest.json"))
+    let png = try Data(contentsOf: sample.appendingPathComponent("sneeze.png"))
+    let decoder = JSONDecoder()
+    let m = try decoder.decode(PetManifest.self, from: original)
+    let pack = try PetPackage(manifest: m, png: png)
+    let timing = try decoder.decode(
+      [Int].self, from: Data(contentsOf: sample.appendingPathComponent("timing.json")))
+    assert(m.clips["tap"]?.ms == timing)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let suite = "macpet.pack." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: suite)!
+    let library = PetLibrary(directory: folder, prefs: prefs)
+    defer {
+      prefs.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: folder)
+    }
+
+    func modified(_ change: (inout [String: Any]) -> Void) throws -> PetPackage {
+      var object = try JSONSerialization.jsonObject(with: original) as! [String: Any]
+      change(&object)
+      let bytes = try JSONSerialization.data(withJSONObject: object)
+      return try PetPackage(manifest: decoder.decode(PetManifest.self, from: bytes), png: png)
+    }
+
+    for invalid in [
+      "", "../escape", "a..b", "AB", "cat.pet/", "a\nb", ".", "left\\right",
+      "x" + String(repeating: "y", count: 64),
+    ] {
+      reject { _ = try modified { $0["id"] = invalid } }
+    }
+    reject { _ = try modified { $0["version"] = 2 } }
+    reject { _ = try modified { $0["columns"] = Int.max } }
+    reject { _ = try modified { $0["groundInset"] = 90 } }
+    reject { _ = try modified { $0["author"] = "" } }
+    reject { _ = try PetPackage(manifest: m, png: Data()) }
+    reject {
+      _ = try PetPackage(manifest: m, png: Data(contentsOf: sample.appendingPathComponent("pip.gif")))
+    }
+    for bad in [
+      ["frames": [0], "ms": [100]], ["frames": [13], "ms": [200]],
+      ["frames": [1, 2], "ms": [100]], ["frames": [1], "ms": [0]],
+      ["frames": [1], "ms": [Int.max]], ["frames": [], "ms": []],
+    ] {
+      reject {
+        _ = try modified {
+          var clips = $0["clips"] as! [String: Any]
+          clips["tap"] = bad
+          $0["clips"] = clips
+        }
+      }
+    }
+    reject { _ = try modified { $0["clips"] = [:] } }
+    reject { _ = try library.load("../outside") }
+    print("PASS · .pet data validation, identifiers, versions, dimensions, clips and file format")
+
+    try library.install(pack, replacing: false)
+    reject { try library.install(pack, replacing: false) }
+    let cat = try modified {
+      $0["name"] = "另一只"
+      $0["id"] = "studio.cat"
+      $0["mirror"] = true
+      var clips = $0["clips"] as! [String: Any]
+      clips = clips.filter { ["idle", "tap"].contains($0.key) }
+      $0["clips"] = clips
+    }
+    try library.install(cat, replacing: false)
+    let loaded = try library.load(m.id)
+    assert(loaded.png == png && library.names.count == 2)
+    let voice = try VoiceClip(URL(fileURLWithPath: "Voice/upset.wav")).extract(from: 0, to: 0.2)
+    let voiced = try PetPackage(manifest: m, png: png, voice: voice)
+    let voicedURL = folder.appendingPathComponent("voice-test.pet")
+    try voiced.encoded().write(to: voicedURL)
+    let reloaded = try PetPackage(contentsOf: voicedURL)
+    assert(reloaded.voice == voice && loaded.voice == nil)
+    reject { _ = try PetPackage(manifest: m, png: png, voice: png) }
+    reject {
+      _ = try modified {
+        $0["traits"] = ["affection": 1.1, "curiosity": 0.2, "caution": 0.2, "drowsiness": 0.2]
+      }
+    }
+    let area = CGRect(x: -400, y: 40, width: 1400, height: 800)
+    let store = PetStore(prefs: prefs)
+    let kind = PetKind.imported(loaded.manifest)
+    let pet = store.load(kind, bounds: area, size: 144)
+    let other = PetKind.imported(cat.manifest)
+    let legacy = URL(fileURLWithPath: "/tmp/recording.wav")
+    assert(kind.recording(beside: legacy) != other.recording(beside: legacy))
+    assert(other.recording(beside: legacy) != PetKind.baby.recording(beside: legacy))
+    assert(pet.memory.habits.curiosity == 0.9 && pet.memory.habits.caution == 0.25)
+    let art = Atlas(package: loaded, pixelHeight: 144)
+    for scale in [108, 144, 192, 288, 384] {
+      art.resize(to: scale)
+      pet.reset(area)
+      pet.touch(head: false)
+      var seen = Set<Int>()
+      for _ in 0..<170 {
+        let look = pet.look
+        seen.insert(look.tile!)
+        let sprite = art.sprite(look)
+        assert(!sprite.contains(x: 0, y: 0, mirrored: false))
+        assert(sprite.alpha.contains { $0 != 0 })
+        assert(look.shoe == nil && art.cachedBytes <= Atlas.capacity)
+        pet.tick(1 / 60)
+      }
+      assert(seen.count == 12 && pet.mode == .idle)
+      art.clear()
+      assert(art.cachedBytes == 0)
+    }
+    pet.touch(head: true)
+    assert(pet.mode == .routine("pat") && pet.memory.bond > 0)
+    pet.touch(head: false)
+    assert(pet.mode == .routine("doubleTap"))
+    pet.touch(head: false)
+    assert(pet.mode == .routine("tease"))
+    pet.carry(to: CGPoint(x: 0, y: 460), on: area)
+    assert(pet.look.tile == 3)
+    pet.drop()
+    for _ in 0..<180 where pet.mode == .fall { pet.tick(1 / 60) }
+    assert(pet.mode == .land && pet.look.tile == 4 && !pet.needsComfort)
+    for _ in 0..<60 { pet.tick(1 / 60) }
+    assert(pet.mode == .idle && pet.point.y == area.minY)
+    pet.playful = false
+    store.save(pet)
+    let restored = library.restored()!
+    assert(restored.manifest.id == m.id)
+    assert(!store.load(kind, bounds: area, size: 144).playful)
+    assert(store.load(.baby, bounds: area, size: 144).memory.bond == 0)
+    let second = store.load(other, bounds: area, size: 144)
+    assert(second.memory.bond == 0 && second.playful)
+    second.touch(head: true)
+    assert(second.mode == .routine("tap"))
+    second.walk(to: -100)
+    second.tick(0.1)
+    assert(second.look.flip && second.look.tile == 1)
+    for _ in 0..<8000 {
+      second.tick(1 / 30)
+      assert(second.look.tile != nil && second.look.shoe == nil && !second.realPointerAct)
+    }
+    let updated = try modified { $0["name"] = "噗芽 2" }
+    try library.install(updated, replacing: true)
+    assert(
+      library.restored()?.manifest.name == "噗芽 2"
+        && store.load(kind, bounds: area, size: 144).memory.bond > 0)
+    let file = folder.appendingPathComponent(m.id + ".pet")
+    try cat.encoded().write(to: file)
+    assert(library.restored() == nil && store.selected == .baby)
+    try Data("bad".utf8).write(to: file)
+    assert(library.restored() == nil)
+    try library.remove(m.id)
+    assert(library.names.count == 1 && !FileManager.default.fileExists(atPath: file.path))
+    assert(library.restored() == nil)
+    try library.install(loaded, replacing: false)
+    assert(library.restored()?.manifest.name == "噗芽")
+    print(
+      "PASS · two independent imported pets, update, restart, fallback, memory, 12 frames, tap, fall, cache"
+    )
+  }
+}

@@ -244,6 +244,56 @@ extension Companion {
     print(
       "PASS · one panel, old atlas released, separate memories, switch while armed/paused/hidden")
 
+    if let index = CommandLine.arguments.firstIndex(of: "--test-pet"),
+       CommandLine.arguments.indices.contains(index + 1) {
+      let file = URL(fileURLWithPath: CommandLine.arguments[index + 1])
+      do {
+        let pack = try PetPackage(contentsOf: file)
+        try install(pack, replacing: false)
+        let name = pack.manifest.name + "  ·  " + pack.manifest.id
+        guard panel === oldPanel, pet.kind.manifest?.id == pack.manifest.id,
+          library.restored()?.manifest.id == pack.manifest.id,
+          let action = pack.manifest.clips["tap"]?.title
+        else { fail("Imported pet not active") }
+        let menu = NSMenu()
+        fill(menu)
+        let imports = menu.item(withTitle: "切换桌宠")?.submenu
+        guard menu.item(withTitle: "真抢鼠标") == nil,
+          imports?.item(withTitle: name)?.state == .on,
+          imports?.item(withTitle: "导入角色包…") != nil,
+          imports?.item(withTitle: "导出当前角色包…") != nil
+        else { fail("Package menu") }
+        select(action, in: "表演一下")
+        var frames = Set<Int>()
+        for _ in 0..<180 where pet.mode != .idle {
+          frames.insert(pet.look.tile!)
+          draw()
+          checkComposition()
+          pet.tick(1.0 / 60)
+        }
+        guard pet.mode == .idle, frames.count == 12 else { fail("Incomplete Pip animation") }
+        draw()
+        let center = CGPoint(x: pet.point.x, y: pet.point.y + pet.h * 0.35)
+        guard view.containsScreenPoint(center) else { fail("Imported hit test") }
+        press(center)
+        release(center)
+        guard pet.mode == .routine("tap") else { fail("Tap on imported pet") }
+        select("192 pt", in: "桌宠大小")
+        checkComposition()
+        select("暂时隐藏")
+        guard view.atlas.cachedBytes == 0 else { fail("Package cache on hide") }
+        select("显示咕咕嘎嘎")
+        let oldGone = { [weak atlas = view.atlas] in atlas == nil }
+        select("咕咕宝宝", in: "切换桌宠")
+        guard oldGone() && pet.kind == .baby else { fail("Package retained") }
+        select(name, in: "切换桌宠")
+        try install(pack, replacing: true)
+        try uninstall(pack.manifest.id)
+        guard pet.kind == .baby && library.names.isEmpty && library.restored() == nil
+        else { fail("Package uninstall") }
+        print("PASS · import, native 12-frame playback, menu, hit test, resize, release, reload, update, uninstall")
+      } catch { fail("Package test failed: \(error)") }
+    }
   }
   private func afterUpdate(_ block: @escaping () -> Void) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: block)

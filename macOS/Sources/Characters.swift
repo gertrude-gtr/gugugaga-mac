@@ -2,17 +2,47 @@ import Foundation
 
 /// Stable identifiers are also the namespace for saved state. Keep the original
 /// keys for the first character so 0.3 and 0.4 saves can be read in place.
-enum PetKind: String, CaseIterable {
+enum PetKind: Equatable {
   case baby, penguin
+  case imported(PetManifest)
+  static let builtIns: [PetKind] = [.baby, .penguin]
+
+  var manifest: PetManifest? {
+    if case .imported(let m) = self { return m }
+    return nil
+  }
+
+  var rawValue: String {
+    switch self {
+    case .baby: return "baby"
+    case .penguin: return "penguin"
+    case .imported(let m): return "pack." + m.id
+    }
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.rawValue == rhs.rawValue }
 
   var name: String {
     switch self {
     case .baby: return "咕咕宝宝"
     case .penguin: return "嘎嘎企鹅"
+    case .imported(let m): return m.name
     }
   }
+  func freshMemory() -> Personality {
+    var memory = Personality()
+    if let t = manifest?.traits {
+      memory.habits.affection = t.affection
+      memory.habits.curiosity = t.curiosity
+      memory.habits.caution = t.caution
+      memory.habits.drowsiness = t.drowsiness
+    }
+    return memory
+  }
+
   var acts: [Gag] {
     switch self {
+    case .imported: return []
     case .baby:
       return [
         .tumble, .peekaboo, .sneeze, .steal, .busted, .phone, .pig, .prank, .sulk, .happy, .nose,
@@ -33,7 +63,8 @@ enum PetKind: String, CaseIterable {
   var doubleTap: Gag { self == .baby ? .prank : .slide }
   var greeting: Gag { self == .baby ? .happy : .flap }
   var poses: [Pose] {
-    Pose.allCases.filter { pose in
+    guard manifest == nil else { return [] }
+    return Pose.allCases.filter { pose in
       switch pose {
       case .loaf, .sly, .skid, .glide, .brake, .wings, .wave, .fish, .nibble, .chew, .crumbs:
         return self == .penguin
@@ -58,13 +89,13 @@ enum PetKind: String, CaseIterable {
 struct PetStore {
   let prefs: UserDefaults
   var selected: PetKind {
-    PetKind(rawValue: prefs.string(forKey: "activePet") ?? "") ?? .baby
+    PetKind.builtIns.first { $0.rawValue == prefs.string(forKey: "activePet") } ?? .baby
   }
   func load(_ kind: PetKind, bounds: CGRect, size: CGFloat, now: Date = Date()) -> Pet {
     var memory =
       prefs.data(forKey: kind.key("memory")).flatMap {
         try? JSONDecoder().decode(Personality.self, from: $0)
-      } ?? Personality()
+      } ?? kind.freshMemory()
     memory.rest(since: now)
     memory.saved = now
     let pet = Pet(bounds: bounds, size: size, memory: memory, kind: kind)

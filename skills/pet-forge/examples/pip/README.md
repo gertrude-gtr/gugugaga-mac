@@ -12,6 +12,10 @@
 | 被点到 | 吸气、打喷嚏、开花，抬头愣半秒后捧脸笑 | 已绘制，可在桌面单击重播 |
 | 调皮时 | 偷偷把叶尖探到窗沿上，发现被看见就缩回去 | 分镜想法，需接入窗口检测 |
 
+[下载 Pip.pet](Pip.pet)　·　[动作清单 / Manifest](manifest.json)　·　[打包步骤 / Packaging](../../references/packages.md)
+
+在 0.6.0 中导入角色包可触发喷嚏、捧脸、蹦跳和憋喷嚏。下方独立预览只演示喷嚏。The importable pack adds interactions. The standalone preview below plays the sneeze alone.
+
 ## 从静态图到 12 帧
 
 ![喷嚏的 4 列 3 行分镜 / 4 by 3 sprite sheet](sneeze.png)

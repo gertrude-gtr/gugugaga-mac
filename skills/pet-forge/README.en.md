@@ -1,12 +1,16 @@
 # PetForge　·　Desktop pets from pictures
 
-[中文](README.md)　·　v0.1　·　[Animation breakdown](examples/pip/README.md)　·　[Noncommercial terms](LICENSE)
+[中文](README.md)　·　v0.2　·　[Animation breakdown](examples/pip/README.md)　·　[Noncommercial terms](LICENSE)
 
 <img src="examples/pip/pip.gif" width="180" alt="Pip sneezes and a flower grows between the leaves on her head">
 
 Pip has two leaves on her head. A sneeze makes them bloom. She looks up for half a second before breaking into a smile.
 
 PetForge helps you find that kind of gesture in a reference picture. It includes a Codex skill, a set of prompts and a native Mac animation preview. You can start with a sketch, or preview your own transparent sprite sheet directly.
+
+## Import a complete pet
+
+With 咕咕嘎嘎 0.6.0, save [Pip.pet](examples/pip/Pip.pet). Right-click the pet and select **切换桌宠 → 导入角色包…**. Confirm the package details. Tap Pip to sneeze or pat her head for a smile. No compiler is needed to import a pet. See [the pack format and build command](references/packages.md) to create your own.
 
 ## Meet Pip
 
@@ -41,6 +45,6 @@ open "$out/proof.html"
 - Supply one integer per tile in reading order, 20–10000 ms each. Omit `--timing` for 100 ms per frame. Choose **English** at the top to switch the interface. Use space to play or pause, arrow keys or thumbnails to step, and the top right toggle to compare light and dark backgrounds.
 - Use a regular grid of up to 32 megapixels per static PNG. Visible bounds use alpha above 54. Review empty, edge-touching and fully opaque cells. A raised foot may be intentional.
 - The HTML contains the original PNGs. Keep private proofs outside the repository. The tool refuses to overwrite HTML. With `--strict`, flagged cells cause exit code 1. Invalid input or output causes exit code 2.
-- Image creation requires your own drawing or image tool. The inspector reads existing sheets. Desktop mode plays one sheet. Integrating a full pet still requires Swift behavior and asset mappings in the [macOS app](references/macos.md).
+- Image creation requires your own drawing or image tool. The inspector reads existing sheets. Desktop mode plays one sheet. New physics beyond the supported events require changes to the [macOS app](references/macos.md).
 
 [Skill instructions](SKILL.md)　·　[Character card](assets/角色制作卡.md)　·　[License](LICENSE)

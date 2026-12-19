@@ -26,7 +26,10 @@ struct Desktop {
         rect.width >= 150, rect.height >= 96,
         (row[kCGWindowAlpha as String] as? Double ?? 1) > 0.2
       else { continue }
-      let box = cocoaRect(rect, primaryTop: top)
+      // Our own exercise window has exact AppKit geometry. The window server
+      // can report rounded presentation bounds while a position change settles.
+      let owned = pid == ownPID && id == testWindow ? NSApp.window(withWindowNumber: id) : nil
+      let box = owned?.frame ?? cocoaRect(rect, primaryTop: top)
       guard box.intersection(screen.frame).width > 110 else { continue }
       desktop.fullscreen = box.contains(screen.frame.insetBy(dx: 1, dy: 1))
       desktop.windows.append(Ledge(id: id, box: box))

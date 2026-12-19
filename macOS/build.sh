@@ -24,7 +24,7 @@ cp -X ../造型素材/{02-抢光标-接电话-扮小猪,03-头顶小猪,04-藏�
   ../造型素材/{10-爬窗转身,11-偷光标和拖鞋来电,12-表情和缓冲,13-猪鼻子}.png \
   ../造型素材/{14-咕咕的表情,15-摔个屁股墩,16-捡鞋与起身,17-鬼脸和躲猫猫,18-失重和喷嚏}.png \
   "$bundle/Resources/Art/"
-xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$CLANG_MODULE_CACHE_PATH" Sources/*.swift -o "$bundle/MacOS/Gugu"
+xcrun swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$CLANG_MODULE_CACHE_PATH" Sources/*.swift ../skills/pet-forge/scripts/PetPackage.swift -o "$bundle/MacOS/Gugu"
 codesign --force --sign - "$destination"
 codesign --verify --strict "$destination"
 plutil -lint "$bundle/Info.plist"

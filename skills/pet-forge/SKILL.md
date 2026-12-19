@@ -1,6 +1,6 @@
 ---
 name: pet-forge
-description: "PetForge 把参考图做成桌宠。Use for desktop pet design from images, expression and action planning, sprite-sheet prompts, transparent PNG inspection, timed macOS previews and 咕咕嘎嘎 integration. 适合角色卡、专属互动、动作分镜、图集试片和接入。普通图片描述、单纯版权检索或 ChatGPT 内置宠物另行处理。"
+description: "PetForge 把参考图做成桌宠。Use for desktop pet design from images, expression and action planning, sprite-sheet prompts, transparent PNG inspection, timed macOS previews, portable .pet bundles and 咕咕嘎嘎 integration. 适合角色卡、专属互动、动作分镜、图集试片和接入。普通图片描述、单纯版权检索或 ChatGPT 内置宠物另行处理。"
 ---
 
 # PetForge
@@ -34,6 +34,10 @@ xcrun swift scripts/inspect.swift 4 3 --timing examples/pip/timing.json \
 - `--timing` 指向 JSON 整数数组，按从左到右、从上到下为每格提供 20 至 10000 毫秒。报告坐标为左上角原点的像素值。按 alpha 大于 54 找可见范围。检查空格、贴边、整格不透明与底部留白差异。尾巴、跳跃和阴影可能改变读数。人工复查接触点，勿把检测框直接当裁切框。
 - `--html` 使用新文件名。报告写入标准输出。`--strict` 发现标记时退出码为 1，输入或输出错误为 2。只适用等分静态 PNG。异形图集回到逐姿势标注。
 - 用户想试桌面效果时可对一张图使用 `--desktop` 在独立悬浮窗播放。单击重播、拖动移动、右键退出。`--smoke-test` 完成一次绘制检查后退出。两种预览都只按格播放，不模拟应用的物理和记忆。
+
+## 制作独立 .pet 角色包
+
+目标为咕咕嘎嘎 0.6.0 或更高版本、使用已有运动和交互类型时，优先按[角色包规范](references/packages.md)交付可导入的单文件。复制示例清单，给新角色分配自己的 ID，按它自己的图集标帧，按实际来源写作者与许可。只把用户愿意随包分享的声音传给打包器。打包后用同一个工具验证文件，把 `.pet`、源图集和清单分别交付。不要自动覆盖已安装的角色。
 
 ## 工程交付
 

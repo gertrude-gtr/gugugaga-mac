@@ -76,6 +76,12 @@ expect_exit 2 "$inspect" 1 1 --timing "$example/timing.json" "$example/reference
 expect_exit 2 "$inspect" 4 3 "$example/pip.gif"
 expect_exit 2 "$inspect" 0 1 "$example/reference.png"
 expect_exit 2 "$inspect" 4 3 --desktop "$example/sneeze.png" "$example/sneeze.png"
+# The downloadable .pet must match its two source files and shared decoder.
+scripts/pack.sh "$example/manifest.json" "$example/sneeze.png" "$work/Pip.pet"
+cmp "$example/Pip.pet" "$work/Pip.pet"
+scripts/pack.sh "$work/Pip.pet"
+expect_exit 2 scripts/pack.sh "$example/manifest.json" "$example/sneeze.png" "$work/Pip.pet"
+expect_exit 2 scripts/pack.sh "$example/timing.json"
 echo "PetForge checks passed"
 if [[ ${1:-} == --desktop ]]; then
   "$inspect" 4 3 --smoke-test --strict --timing "$example/timing.json" "$example/sneeze.png" >/dev/null

@@ -1,6 +1,6 @@
 # 咕咕嘎嘎
 
-一个用 Swift 和 AppKit 写的 macOS 桌宠。右键选「切换桌宠」，可以养穿猪猪拖鞋的咕咕宝宝，也可以养会肚皮滑行的嘎嘎企鹅。
+一个用 Swift 和 AppKit 写的 macOS 桌宠。内置穿猪猪拖鞋的咕咕宝宝和会肚皮滑行的嘎嘎企鹅。也能导入一只朋友做的桌宠。
 
 **源码公开，欢迎非商业开发。** [代码许可范围](LICENSE) · [完整许可](LICENSES/PolyForm-Noncommercial-1.0.0.txt) · [角色与素材声明](ASSETS.md) · [参与贡献](CONTRIBUTING.md)
 
@@ -8,13 +8,16 @@
 
 > **两只角色的素材授权仍待核实。** 代码许可不包含角色形象、肖像、图片或音频。GitHub 默认下载的 ZIP 和本地构建的应用都含有素材。仅分享程序时，请使用[纯代码导出命令](CONTRIBUTING.md#只分享程序代码)。在取得相应权利前，请勿转发含这些素材的安装包或图集。
 
-## [PetForge · 用自己的图片做桌宠](skills/pet-forge/README.md)
+## 0.6.0 · 导入一只桌宠
 
 <img src="skills/pet-forge/examples/pip/pip.gif" width="150" alt="噗芽打了个喷嚏，头顶开了花">
 
-从一张参考图找出角色的标志动作，画出分镜，再到 Mac 桌面试播。PetForge v0.1 提供 Codex 技能、提示词和图集检查工具。示例「噗芽」单独运行，应用菜单仍是宝宝和企鹅。
+把 [Pip.pet](skills/pet-forge/examples/pip/Pip.pet) 保存到 Mac。打开 0.6.0，右键桌宠或点菜单栏图标，选 **切换桌宠 → 导入角色包…**。确认后点一下噗芽的肚子，她会打个喷嚏，头顶开花。连点两下试试蹦起来。
 
-在装有 Swift 工具链的 Mac 上，从仓库根目录运行下面的命令。单击重播，拖动移动，右键退出。
+- 每份 `.pet` 都能带图集、逐帧动作、初始性格和可选声音。用「导出当前角色包…」分享有权分发的角色。记忆和另选的本地录音不会导出。
+- [PetForge v0.2](skills/pet-forge/README.md) 支持从透明 PNG 和动作清单[打包自己的角色](skills/pet-forge/references/packages.md)。复用现有动作类型时无需修改或重新编译应用。
+
+只想看看喷嚏动画时，可以在装有 Swift 工具链的 Mac 上从仓库根目录运行独立试片。单击重播，拖动移动，右键退出。
 
 ```sh
 xcrun swift skills/pet-forge/scripts/inspect.swift 4 3 --desktop \
