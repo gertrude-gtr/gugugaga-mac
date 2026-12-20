@@ -15,6 +15,8 @@ reject() {
 "$inspect" verify "$app"
 bundle="$app/Contents"
 resources="$bundle/Resources"
+cmp "$resources/Gugu.icns" macOS/Packaging/Gugu.icns
+[[ $(plutil -extract CFBundleIconFile raw -o - "$bundle/Info.plist") == Gugu.icns ]]
 "$inspect" sources | cmp - "$resources/Legal/Sources.sha256"
 # None of these resource files are rewritten, including original PNG metadata.
 for file in "$resources"/Art/*.png; do cmp "$file" "造型素材/${file##*/}"; done

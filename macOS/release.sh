@@ -6,6 +6,9 @@ set -euo pipefail
 }
 case "$1" in /*) out="$1" ;; *) out="$PWD/$1" ;; esac
 cd "$(dirname "$0")/.."
+"${GUGU_DMG_PYTHON:-python3}" -I -c 'import ds_store, mac_alias' || {
+  echo "请先按 macOS/Release/README.md 准备 DMG 打包环境。" >&2; exit 1
+}
 commit=$(git rev-parse --verify HEAD)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/GuguRelease.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -13,6 +16,7 @@ mkdir "$tmp/project" "$tmp/files"
 git archive --format=zip --prefix=gugugaga-code/ -o "$tmp/files/gugugaga-code.zip" "$commit" \
   LICENSE LICENSES/PolyForm-Noncommercial-1.0.0.txt ASSETS.md \
   'macOS/Sources/*.swift' 'macOS/Tests/*.swift' 'macOS/*.sh' macOS/Release \
+  'macOS/Packaging/*.swift' 'macOS/Packaging/*.sh' macOS/Packaging/layout.py macOS/Packaging/requirements.txt \
   macOS/Info.plist macOS/造型预览.html skills/pet-forge/scripts/PetPackage.swift
 # Build only committed files. No untracked artwork, personal recordings or local scripts.
 git archive "$commit" -- macOS 造型素材 LICENSE LICENSES ASSETS.md \
@@ -29,6 +33,7 @@ xcrun swiftc -module-cache-path "${TMPDIR:-/tmp}/gugu-compiler-cache" \
   macOS/Sources/AppRelease.swift macOS/Release/Sign.swift -o "$tmp/GuguReleaseSign"
 "$tmp/GuguReleaseSign" "$app" "$tmp/files/$name"
 ./macOS/verify.sh "$tmp/files/$name"
+./macOS/verify.sh "$tmp/files/${name%.zip}.dmg"
 ditto -x -k "$tmp/files/$name" "$tmp/unpacked"
 copy="$tmp/unpacked/咕咕嘎嘎.app"
 ./macOS/verify.sh "$copy"

@@ -5,6 +5,9 @@ xcuserdata/
 DerivedData/
 /*.app/
 /*.zip
+*.dmg
+*.dmg.sig
+*.zip.sig
 /动作预览.mp4
 /抓包预览.mp4
 /桌宠造型预览.html

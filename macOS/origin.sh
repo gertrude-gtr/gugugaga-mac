@@ -13,9 +13,11 @@ digest() { /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}'; }
 # Relative, reproducible paths. Never include an account, machine or checkout path.
 manifest() (
   cd "$1/Contents"
+  local icons=()
+  if [[ -f Resources/Gugu.icns ]]; then icons=(Resources/Gugu.icns); fi
   /usr/bin/shasum -a 256 Info.plist Resources/Legal/{LICENSE,ASSETS.md,Sources.sha256} \
     Resources/Legal/LICENSES/PolyForm-Noncommercial-1.0.0.txt \
-    Resources/{Art,Penguin}/*.png Resources/Voice/*.wav Resources/Voice/penguin/*.wav
+    ${icons[@]+"${icons[@]}"} Resources/{Art,Penguin}/*.png Resources/Voice/*.wav Resources/Voice/penguin/*.wav
 )
 
 mark() {

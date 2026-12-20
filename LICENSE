@@ -10,6 +10,10 @@ This grant covers only the following code and its compiled forms.
   macOS/Sources/*.swift
   macOS/Tests/*.swift
   macOS/Release/*.swift
+  macOS/Packaging/*.swift
+  macOS/Packaging/*.sh
+  macOS/Packaging/layout.py
+  macOS/Packaging/requirements.txt
   macOS/*.sh
   macOS/Info.plist
   macOS/造型预览.html  (HTML, CSS and JavaScript only)

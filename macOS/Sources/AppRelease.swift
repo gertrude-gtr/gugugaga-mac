@@ -20,14 +20,18 @@ enum AppRelease {
 
   enum Failure: Error { case invalid }
 
-  static func verifyArchive(_ zip: URL, using key: PublicKey = key) -> Bool {
-    let file = zip.appendingPathExtension("sig")
-    guard let attrs = try? FileManager.default.attributesOfItem(atPath: zip.path),
+  static func verifyArchive(_ archive: URL, using key: PublicKey = key) -> Bool {
+    let file = archive.appendingPathExtension("sig")
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: archive.path),
       attrs[.type] as? FileAttributeType == .typeRegular,
       let signature = try? readSignature(file, length: 64),
-      let bytes = try? Data(contentsOf: zip, options: .mappedIfSafe),
-      bytes.starts(with: [0x50, 0x4b, 0x03, 0x04])
+      let bytes = try? Data(contentsOf: archive, options: .mappedIfSafe)
     else { return false }
+    switch archive.pathExtension.lowercased() {
+    case "zip": guard bytes.starts(with: [0x50, 0x4b, 0x03, 0x04]) else { return false }
+    case "dmg": guard bytes.count >= 512, bytes.suffix(512).starts(with: "koly".utf8) else { return false }
+    default: return false
+    }
     return key.isValidSignature(signature, for: bytes)
   }
 

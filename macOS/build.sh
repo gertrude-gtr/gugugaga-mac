@@ -18,6 +18,7 @@ done
 mkdir -p "$bundle/Resources/Penguin"
 cp -X Penguin/{0..12}.png "$bundle/Resources/Penguin/"
 cp -X Info.plist "$bundle/"
+cp -X Packaging/Gugu.icns "$bundle/Resources/"
 # Sheets 01 and 05 are retained only for the source design previews.
 cp -X ../造型素材/{02-抢光标-接电话-扮小猪,03-头顶小猪,04-藏光标}.png \
   ../造型素材/{06-爬窗-坐下-惊讶,07-待机-眨眼-落地-打盹,08-轻碰鼻尖,09-迈步}.png \

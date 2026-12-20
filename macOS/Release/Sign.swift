@@ -60,6 +60,14 @@ struct SignRelease {
     return length
   }
 
+  static func signArchive(_ file: URL, with key: Key) throws {
+    let bytes = try Data(contentsOf: file, options: .mappedIfSafe)
+    let signature = try key.signature(for: bytes)
+    try signature.write(to: file.appendingPathExtension("sig"), options: .withoutOverwriting)
+    guard AppRelease.verifyArchive(file, using: key.publicKey) else { fail("安装包签名复核失败。") }
+    print("\(file.lastPathComponent) 已签名并复核。")
+  }
+
   static func main() {
     do {
       guard CommandLine.arguments.count == 3 else { fail("请使用 macOS/release.sh") }
@@ -86,14 +94,15 @@ struct SignRelease {
       }
 
       _ = try run("/usr/bin/ditto", ["-c", "-k", "--norsrc", "--keepParent", app.path, zip.path])
-      let bytes = try Data(contentsOf: zip, options: .mappedIfSafe)
-      let signature = try key.signature(for: bytes)
-      try signature.write(to: zip.appendingPathExtension("sig"), options: .withoutOverwriting)
-      guard AppRelease.verifyArchive(zip, using: key.publicKey) else { fail("ZIP 签名复核失败。") }
+      try signArchive(zip, with: key)
       #if TEST_RELEASE
       try testCopies(app: app, zip: zip, key: key.publicKey)
+      #else
+      let dmg = zip.deletingPathExtension().appendingPathExtension("dmg")
+      let packager = URL(fileURLWithPath: "macOS/Packaging/dmg.sh").standardizedFileURL
+      print(try run(packager.path, [app.path, dmg.path]))
+      try signArchive(dmg, with: key)
       #endif
-      print("应用和 ZIP 均已签名并复核。")
     } catch { fail(error.localizedDescription) }
   }
 }

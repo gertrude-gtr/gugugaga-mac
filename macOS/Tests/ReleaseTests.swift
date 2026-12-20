@@ -11,6 +11,18 @@ extension SignRelease {
     _ = try run("/usr/bin/ditto", ["-x", "-k", zip.path, parent.appendingPathComponent("unzipped").path])
     let restored = parent.appendingPathComponent("unzipped/" + app.lastPathComponent)
     guard AppRelease.inspect(restored, using: key) == .verified else { fail("解压副本") }
+    // The release integration test mounts a real disk image. Here check the
+    // detached signature and format boundary without mounting any test data.
+    let sample = parent.appendingPathComponent("sample.dmg")
+    let testKey = Key()
+    var data = Data(repeating: 0, count: 1024)
+    data.replaceSubrange(512..<516, with: "koly".utf8)
+    try data.write(to: sample)
+    try signArchive(sample, with: testKey)
+    guard !AppRelease.verifyArchive(sample, using: key) else { fail("错误的 DMG 公钥。") }
+    data[0] = 1
+    try data.write(to: sample)
+    guard !AppRelease.verifyArchive(sample, using: testKey.publicKey) else { fail("未检测到 DMG 更改。") }
 
     func change(_ file: String, to bytes: Data?, expected: AppRelease.Status = .invalid) throws {
       let copy = parent.appendingPathComponent("edited.app")
@@ -30,6 +42,7 @@ extension SignRelease {
     let resource = "Contents/Resources/Voice/hello.wav"
     try change(resource, to: Data("modified".utf8))
     try change(resource, to: nil)
+    try change("Contents/Resources/Gugu.icns", to: Data("modified".utf8))
     try change("Contents/Resources/New.txt", to: Data())
     let info = "Contents/Info.plist"
     let plist = try String(contentsOf: app.appendingPathComponent(info), encoding: .utf8)

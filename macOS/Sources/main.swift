@@ -216,10 +216,6 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     item.button?.image = view.atlas.icon(width: 22)
     item.button?.toolTip = "咕咕嘎嘎 · " + (package?.originLabel ?? "内置") + " · " + pet.kind.name
-    let icon = package == nil ? view.atlas[.grin] : view.atlas.sprite(pet.look)
-    NSApp.applicationIconImage = NSImage(
-      cgImage: icon.bitmap,
-      size: NSSize(width: 152 * icon.aspect, height: 152))
     if hidden || covered { view.atlas.clear() }
   }
 

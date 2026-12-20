@@ -1,0 +1,7 @@
+# 咕咕嘎嘎应用图标
+
+[原图](Gugu.png) 使用内置 image_gen 生成。没有输入真人照片或参考图片。透明方图保留外沿。在本目录运行 `./icon.sh Gugu.icns` 可重新生成 macOS 各尺寸的图标。普通构建直接使用这个图标文件。菜单栏沿用当前角色的小图案。
+
+## 提示词
+
+Create one final production icon, square 1024 x 1024 transparent PNG for a playful macOS desktop pet called Gugugaga. No lettering. A single front-facing very mischievous baby penguin peeking up, wearing an oversized bubblegum pink plush piglet hat, a tiny plush pig nose and two distinct folded triangular pink ears on top of hat, small black embroidered dots on the hat. Penguin has an expressive black charcoal velvet head around a creamy white simple heart-shaped face patch, two glossy black bead eyes glancing sideways to our right, blush pink cheeks, and small golden orange open beak with a cheeky grin. One tiny black flipper against its cheek. Main focus is the big bold penguin face and the pink pig hat, warm, friendly and silly. Beautiful miniature velvety 3D designer toy rendered with tactile soft fuzz, high end soft studio lighting upper left, coherent sculpted volumes and clear silhouette. Portrait occupies most of one smooth warm buttercream macOS rounded-square tile. Bold simple readable at 32 pixels. Entire tile including shadow occupies about 83% of the 1:1 canvas, centered with an equal ~9% transparent margin on all four sides. Transparent outside of the rounded-square tile. The penguin is inside the tile, no cropping of either ear or face. Orthographic, perfectly straight front view, rounded square NOT rotated. No scene, no props, no text, no label, no border, no mockups, no sparkles.

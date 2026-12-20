@@ -11,14 +11,15 @@ struct VerifyRelease {
       let status = AppRelease.inspect(target)
       print("应用 · \(status.rawValue)")
       if status != .verified { exit(1) }
-    case "zip":
+    case "zip", "dmg":
+      let format = target.pathExtension.uppercased()
       guard AppRelease.verifyArchive(target) else {
-        print("ZIP 未通过验证，请核对文件和同名 .sig。")
+        print("\(format) 未通过验证，请核对文件和同名 .sig。")
         exit(1)
       }
-      print("ZIP · 官方签名已验证")
+      print("\(format) · 官方签名已验证")
     default:
-      print("请指定 .app 或 .zip。")
+      print("请指定 .app、.dmg 或 .zip。")
       exit(2)
     }
   }

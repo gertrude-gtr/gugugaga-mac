@@ -1,6 +1,57 @@
-# 咕咕嘎嘎
+<p align="center">
+  <img src="docs/icon.png" width="116" alt="戴着小猪帽、偷偷笑的企鹅">
+</p>
 
-一个用 Swift 和 AppKit 写的 macOS 桌宠。内置穿猪猪拖鞋的咕咕宝宝和会肚皮滑行的嘎嘎企鹅。也能导入一只朋友做的桌宠。
+<h1 align="center">咕咕嘎嘎</h1>
+
+<p align="center">
+  住在 Mac 窗沿上的小捣蛋鬼。你忙的时候她打盹，你一回头，她把鼠标藏起来了。
+</p>
+
+<p align="center">
+  <a href="https://github.com/gertrude-gtr/gugugaga-mac/releases"><strong>Mac 发布页</strong></a>　·　
+  <a href="docs/install.md">图解安装</a>　·　
+  <a href="使用说明.md">怎么玩</a>　·　
+  <a href="skills/pet-forge/README.md">制作角色</a>　·　
+  <a href="macOS/Release/README.md">验证签名</a>
+</p>
+
+> **0.9.2 安装包正在准备中，尚未公开发布。** 适用于 Apple 芯片 Mac 和 macOS 13 及以上系统。免费，无需激活码。请勿购买第三方转售的副本。GitHub 的「Download ZIP」提供源码。
+
+## 今天谁陪你上班？
+
+**咕咕宝宝** 穿着一双粉色小猪拖鞋。把她从窗沿拖下来，鞋子可能会飞出去。点一下那只鞋，哄哄她。
+
+**嘎嘎企鹅** 随身带着小鱼干。双击她试试肚皮滑行，或者请她戴上耳机摸会儿鱼。
+
+右键点她，打开「切换桌宠」。一次只有一只待在桌面上，每只都有自己的记忆。她在本机决定下一步做什么，无需账号或联网，默认静音。想要清静，点一下「暂停活动」。
+
+| 想试试 | 从右键菜单打开 |
+| --- | --- |
+| 看她跟着窗口走 | 陪我玩 → 打开练习窗台，然后移动窗口 |
+| 看她假装偷桌面图标 | 陪我玩 → 恶作剧 → 偷吃桌面图标 |
+| 调低捣蛋频率 | 调皮程度 → 乖巧陪伴 |
+| 听她说话 | 设置 → 播放音效 |
+
+## 安装到 Mac
+
+拿到可信的 DMG 后，把左边的咕咕嘎嘎拖到右边的「应用程序」。复制完成后推出磁盘，从「应用程序」打开桌宠。**项目独立签名与 Apple 公证分别进行，目前尚未公证。** [查看首次打开说明](docs/install.md)
+
+<p align="center">
+  <a href="docs/install.md"><img src="docs/drag.png" width="530" alt="拖拽安装示意图，左边是桌宠，右边是应用程序"></a>
+</p>
+
+## 想再养一只？
+
+<img src="skills/pet-forge/examples/pip/pip.gif" width="112" align="right" alt="噗芽打了个喷嚏，头顶开了花">
+
+这只小鸟叫**噗芽**。在 [Pip.pet](skills/pet-forge/examples/pip/Pip.pet) 文件页下载原文件，双击或从「切换桌宠 → 导入角色包…」选取。单击她的肚子，看看头顶会冒出什么。
+
+想把自己的画做成桌宠，可以从 [PetForge 中文教程](skills/pet-forge/README.md) 或 [English guide](skills/pet-forge/README.en.md) 开始。一个 `.pet` 文件就能带走图集、动作、初始性格和可选音效。记忆和个人录音留在本机。
+
+<br clear="all">
+
+## 许可和贡献
 
 **免费下载，欢迎在本地做非商业二创。** [代码许可范围](LICENSE) · [完整许可](LICENSES/PolyForm-Noncommercial-1.0.0.txt) · [角色与素材声明](ASSETS.md) · [参与贡献](CONTRIBUTING.md)
 
@@ -12,11 +63,16 @@
 
 > **两只角色的素材授权仍待核实。** 代码许可不包含角色形象、肖像、图片或音频。GitHub 默认下载的 ZIP 和本地构建的应用都含有素材。仅分享程序时，请使用[纯代码导出命令](CONTRIBUTING.md#只分享程序代码)。在取得相应权利前，请勿转发含这些素材的安装包或图集。
 
+## 各版本玩法和验证方式
+
+<details>
+<summary>展开查看角色来源、调皮档位、互动与资源占用</summary>
+
 ## 0.9.1 · 核对桌宠版本
 
 **本版本免费，无需激活码，请勿倒卖。** 首次运行会提示一次。右键打开「设置 → 关于咕咕嘎嘎…」，可以查看版本、签名状态和免费声明。点击「前往 GitHub」才会打开[项目主页](https://github.com/gertrude-gtr/gugugaga-mac)。
 
-下载后建议先在可信的项目源码目录执行 `./macOS/verify.sh 下载路径/文件.zip`。将同名的 `.zip.sig` 放在旁边即可，无需启动下载的程序。也能直接检查解压后的 `.app`。只有验证通过才会显示「官方签名已验证」。自编译的副本显示「未提供项目签名」，可继续使用。
+下载后建议先在可信的项目源码目录执行 `./macOS/verify.sh 下载路径/安装包.dmg`。DMG 或 ZIP 旁边需放置对应的 `.sig`，无需启动下载的程序。也能直接检查解压后的 `.app`。只有验证通过才会显示「官方签名已验证」。自编译的副本显示「未提供项目签名」，可继续使用。
 
 GitHub 新发布版本启用[不可变发布](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)。项目的 Ed25519 签名可以离线核对来源，与 GitHub 的发布证明、Apple 公证和素材授权分别独立。详见[验证和发布说明](macOS/Release/README.md)。
 
@@ -102,6 +158,11 @@ xcrun swift skills/pet-forge/scripts/inspect.swift 4 3 --desktop \
 
 右键桌宠，在「陪我玩 → 表演一下」中选择「摔个屁股墩」。她先看自己丢了哪只鞋，再看你有没有发现。等她哭起来，点一下她或掉落的拖鞋就能哄好。试试「躲猫猫」和「忍不住的喷嚏」，还能看到偷瞄和吐舌头。
 
+</details>
+
+<details>
+<summary>开发者指南 · 本机编译、来源核对、预览和测试</summary>
+
 ## 启动
 
 在装有 Xcode 的 Mac 上打开仓库根目录，运行以下命令。最低系统版本为 macOS 13。
@@ -142,3 +203,5 @@ open ./咕咕嘎嘎.app
 ## 源码
 
 在 [macOS/Sources](macOS/Sources) 中，`Mind.swift` 管理记忆、偏好和动作评分，`Pet.swift` 用状态机处理行为和动作时序，`Art.swift` 从[造型素材](造型素材)裁出姿势，`Desktop.swift` 处理窗口和屏幕，`main.swift` 负责应用、菜单和交互。测试和视频渲染逻辑在 [macOS/Tests](macOS/Tests)。
+
+</details>

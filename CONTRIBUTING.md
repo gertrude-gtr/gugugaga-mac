@@ -61,6 +61,7 @@
 git archive --format=zip --prefix=gugugaga-code/ -o gugugaga-code.zip HEAD \
   LICENSE LICENSES/PolyForm-Noncommercial-1.0.0.txt ASSETS.md \
   'macOS/Sources/*.swift' 'macOS/Tests/*.swift' 'macOS/*.sh' macOS/Release \
+  'macOS/Packaging/*.swift' 'macOS/Packaging/*.sh' macOS/Packaging/layout.py macOS/Packaging/requirements.txt \
   macOS/Info.plist macOS/造型预览.html skills/pet-forge/scripts/PetPackage.swift
 ```
 

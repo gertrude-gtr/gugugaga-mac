@@ -50,7 +50,7 @@ extension Companion {
     alert.informativeText = """
       离线检查本机应用的程序、版本信息、内置图片、音频和许可文件。另行导入的角色包、录音和记忆不参与验证。
 
-      项目使用 Ed25519 独立签名。此检查不代表 Apple 公证。核对下载的 ZIP 请使用项目主页提供的独立验证工具。
+      项目使用 Ed25519 独立签名。此检查不代表 Apple 公证。核对下载的 DMG 或 ZIP 请使用项目主页提供的独立验证工具。
 
       项目公钥（Base64）
       \(AppRelease.publisher)
