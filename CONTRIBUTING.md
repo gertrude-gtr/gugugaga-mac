@@ -2,6 +2,8 @@
 
 欢迎修复问题、改进交互、补充测试和文档。第一次贡献可以从一个有复现步骤的 Issue，或一份只改一个行为的 PR 开始。无需仓库写入权限。
 
+可以免费下载，在本机改代码、配上自有素材做非商业二创。无须签署额外的商业授权协议。欢迎按下列条件提交改进。
+
 ## 提交前先看授权
 
 - **程序代码**适用 [LICENSE](LICENSE) 列出的范围与 [PolyForm Noncommercial 1.0.0 正文](LICENSES/PolyForm-Noncommercial-1.0.0.txt)。提交代码即表示你有权按相同条款提供这些改动。保留第三方要求的署名和声明，列明来源及兼容的许可依据。
@@ -37,12 +39,18 @@
 | --- | --- |
 | PetForge 脚本、模板或示例 | `./skills/pet-forge/scripts/test.sh`，需要图形桌面验证时加 `--desktop` |
 | 行为、动画、语音或记忆 | `./macOS/test.sh`，核对两只角色及旧存档 |
-| 应用、菜单、资源或打包 | `./macOS/build.sh`，检查应用内的资源和 `Contents/Resources/Legal/` |
+| 应用、菜单、资源或打包 | `./macOS/build.sh` 后运行 `./macOS/test-origin.sh`，检查资源、来源标记、文件比对和重新签名的副本 |
 | 窗口、拖放或切换 | 构建后在图形桌面运行 `./咕咕嘎嘎.app/Contents/MacOS/Gugu --smoke-test` |
 | 性能 | 只开一个实例，运行 `./macOS/measure.sh`，记录设备、尺寸和场景 |
 
 3. 检查 `git diff --cached --stat` 和 `git diff --cached --check`。确认改动后提交到自己的分支，向 `main` 开 PR。说明改动原因、复现方式、实际测试结果和未验证项。
 4. 由仓库管理员合并。涉及真实指针控制、文件读取、联网、构建或工作流时，说明触发条件、用户如何关闭、数据去向和退出行为。不要在存有发布凭据的环境中执行陌生 PR 的脚本。
+
+## 构建来源
+
+构建时，`macOS/origin.sh` 在应用的 `Contents/Resources/Legal/` 内生成两份 SHA-256 清单。`Sources.sha256` 记录编入桌宠的 Swift 文件，`Origin.sha256` 覆盖这份清单、应用信息、许可文件、内置图集和音频。程序的 `__TEXT,__gugu_origin` 区段保存来源和清单摘要。非商业修改版可正常重新构建。发布时请说明修改来源，避免被误认成上游版本。
+
+如果怀疑有人直接复制了文件，可在可信的项目副本里运行 `./macOS/origin.sh match 参考版本.app 待核对文件`。请保留原始下载地址、时间、文件及对照版本。比对结果只是进一步核查的线索。
 
 ## 只分享程序代码
 

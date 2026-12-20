@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
 import AppKit
 import UniformTypeIdentifiers
 

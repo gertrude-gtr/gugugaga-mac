@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
 import AVFAudio
 import CoreGraphics
 // Shared by the packer and the macOS host. A .pet contains only data.
