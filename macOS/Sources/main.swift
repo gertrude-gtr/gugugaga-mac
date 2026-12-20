@@ -155,6 +155,28 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   static let projectPage = URL(string: "https://github.com/gertrude-gtr/gugugaga-mac")!
   private static let noticeKey = "didSeeFreeEditionNotice"
+  private var checkingVersion = false
+
+  func showAbout() {
+    guard !checkingVersion else { return }
+    checkingVersion = true
+    cancelPointerPlay()
+    let app = Bundle.main.bundleURL
+    DispatchQueue.global(qos: .userInitiated).async {
+      let status = AppRelease.inspect(app)
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        defer { self.checkingVersion = false }
+        NSApp.activate(ignoringOtherApps: true)
+        let response = self.versionAlert(status).runModal()
+        if response == .alertSecondButtonReturn {
+          NSWorkspace.shared.open(Self.projectPage)
+        } else if response == .alertThirdButtonReturn {
+          self.verificationDetails(status).runModal()
+        }
+      }
+    }
+  }
 
   func freeNotice() -> NSAlert {
     let alert = NSAlert()
@@ -172,13 +194,12 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func showFreeNoticeIfNeeded(
-    manual: Bool = false,
     present: (NSAlert) -> NSApplication.ModalResponse = {
       NSApp.activate(ignoringOtherApps: true)
       return $0.runModal()
     }
   ) {
-    guard manual || !prefs.bool(forKey: Self.noticeKey) else { return }
+    guard !prefs.bool(forKey: Self.noticeKey) else { return }
     let result = present(freeNotice())
     prefs.set(true, forKey: Self.noticeKey)
     if result == .alertSecondButtonReturn {
@@ -720,10 +741,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet.reset(screen.visibleFrame)
       })
     m.addItem(.separator())
-    m.addItem(MenuCommand("免费声明与项目主页…") { [unowned self] in
-      cancelPointerPlay()
-      showFreeNoticeIfNeeded(manual: true)
-    })
+    m.addItem(MenuCommand("关于咕咕嘎嘎…") { [unowned self] in showAbout() })
     root.submenu = m
     return root
   }

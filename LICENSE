@@ -9,6 +9,7 @@ This grant covers only the following code and its compiled forms.
 
   macOS/Sources/*.swift
   macOS/Tests/*.swift
+  macOS/Release/*.swift
   macOS/*.sh
   macOS/Info.plist
   macOS/造型预览.html  (HTML, CSS and JavaScript only)

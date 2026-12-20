@@ -40,6 +40,7 @@
 | PetForge 脚本、模板或示例 | `./skills/pet-forge/scripts/test.sh`，需要图形桌面验证时加 `--desktop` |
 | 行为、动画、语音或记忆 | `./macOS/test.sh`，核对两只角色及旧存档 |
 | 应用、菜单、资源或打包 | `./macOS/build.sh` 后运行 `./macOS/test-origin.sh`，检查资源、来源标记、文件比对和重新签名的副本 |
+| 应用发布验证 | 构建后运行 `./macOS/test-release.sh`，使用临时密钥验证离线签名、解压及改动检测，不读取正式发布密钥 |
 | 窗口、拖放或切换 | 构建后在图形桌面运行 `./咕咕嘎嘎.app/Contents/MacOS/Gugu --smoke-test` |
 | 性能 | 只开一个实例，运行 `./macOS/measure.sh`，记录设备、尺寸和场景 |
 
@@ -59,7 +60,7 @@
 ```sh
 git archive --format=zip --prefix=gugugaga-code/ -o gugugaga-code.zip HEAD \
   LICENSE LICENSES/PolyForm-Noncommercial-1.0.0.txt ASSETS.md \
-  'macOS/Sources/*.swift' 'macOS/Tests/*.swift' 'macOS/*.sh' \
+  'macOS/Sources/*.swift' 'macOS/Tests/*.swift' 'macOS/*.sh' macOS/Release \
   macOS/Info.plist macOS/造型预览.html skills/pet-forge/scripts/PetPackage.swift
 ```
 

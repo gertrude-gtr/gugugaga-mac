@@ -128,16 +128,31 @@ extension Companion {
     showFreeNoticeIfNeeded(present: dismiss)
     showFreeNoticeIfNeeded(present: dismiss)
     guard notices == 1 else { fail("Notice should appear once") }
-    showFreeNoticeIfNeeded(manual: true, present: dismiss)
-    guard notices == 2 else { fail("Notice should be available on request") }
-    print("PASS · free edition notice, fixed URL, no repeat, manual revisit")
+    let actual = AppRelease.inspect(Bundle.main.bundleURL)
+    let signed = FileManager.default.fileExists(atPath:
+      Bundle.main.bundleURL.appendingPathComponent(AppRelease.receipt).path)
+    guard actual == (signed ? .verified : .unsigned) else { fail("App release signature") }
+    for status in [AppRelease.Status.verified, .unsigned, .invalid] {
+      let alert = versionAlert(status)
+      alert.layout()
+      guard alert.messageText.contains(Bundle.main.infoDictionary!["CFBundleShortVersionString"] as! String),
+        let stack = alert.accessoryView as? NSStackView, stack.frame.height > 28,
+        let heading = stack.arrangedSubviews.first as? NSStackView,
+        (heading.arrangedSubviews.last as? NSTextField)?.stringValue == status.rawValue,
+        alert.informativeText.contains("免费"),
+        alert.buttons.map(\.title) == ["好", "前往 GitHub", "验证详情…"],
+        verificationDetails(status).messageText == status.rawValue,
+        verificationDetails(status).informativeText.contains(AppRelease.publisher)
+      else { fail("About panel or verification details") }
+    }
+    print("PASS · free notice once, About, release states and details · \(actual.rawValue)")
     func select(_ title: String, in submenu: String? = nil) {
       let menu = NSMenu()
       fill(menu)
       guard let settings = menu.item(withTitle: "设置")?.submenu,
         let play = menu.item(withTitle: "陪我玩")?.submenu,
         let levels = menu.item(withTitle: "调皮程度")?.submenu,
-        settings.item(withTitle: "免费声明与项目主页…") != nil,
+        settings.item(withTitle: "关于咕咕嘎嘎…") != nil,
         levels.items.map(\.title) == MischiefLevel.allCases.map(\.title),
         levels.items.filter({ $0.state == .on }).map(\.title) == [pet.level.title],
         settings.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5,
