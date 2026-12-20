@@ -76,10 +76,22 @@ expect_exit 2 "$inspect" 1 1 --timing "$example/timing.json" "$example/reference
 expect_exit 2 "$inspect" 4 3 "$example/pip.gif"
 expect_exit 2 "$inspect" 0 1 "$example/reference.png"
 expect_exit 2 "$inspect" 4 3 --desktop "$example/sneeze.png" "$example/sneeze.png"
-# The downloadable .pet must match its two source files and shared decoder.
+# Normal packers must never mint an official badge. The signed example must
+# contain precisely the same public assets and manifest as an unsigned build.
 scripts/pack.sh "$example/manifest.json" "$example/sneeze.png" "$work/Pip.pet"
-cmp "$example/Pip.pet" "$work/Pip.pet"
-scripts/pack.sh "$work/Pip.pet"
+scripts/pack.sh "$work/Pip.pet" | grep -F '社区'
+scripts/pack.sh "$example/Pip.pet" | grep -F '官方签名'
+# The publisher tool must compile and refuse already signed input before any
+# Keychain request. Tests and normal builds never need the release key.
+xcrun swiftc -parse-as-library -warnings-as-errors -D PETFORGE_SIGNER \
+  scripts/PetPackage.swift scripts/Sign.swift -o "$work/signer"
+expect_exit 2 "$work/signer" "$example/Pip.pet" "$work/duplicate.pet"
+grep -Fq '输入已带有签名' "$work/err"
+test ! -e "$work/duplicate.pet"
+plutil -remove signature -o "$work/unsigned.json" "$example/Pip.pet"
+plutil -convert xml1 -o "$work/unsigned.plist" "$work/unsigned.json"
+plutil -convert xml1 -o "$work/rebuilt.plist" "$work/Pip.pet"
+cmp "$work/unsigned.plist" "$work/rebuilt.plist"
 expect_exit 2 scripts/pack.sh "$example/manifest.json" "$example/sneeze.png" "$work/Pip.pet"
 expect_exit 2 scripts/pack.sh "$example/timing.json"
 echo "PetForge checks passed"

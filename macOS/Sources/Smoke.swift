@@ -116,12 +116,28 @@ extension Companion {
     }
   }
   private func checkMenus() {
+    var notices = 0
+    func dismiss(_ intro: NSAlert) -> NSApplication.ModalResponse {
+      guard intro.informativeText.contains("免费下载"),
+        intro.informativeText.contains(Self.projectPage.host! + Self.projectPage.path),
+        intro.buttons.map(\.title) == ["知道啦", "前往 GitHub"]
+      else { fail("Free edition notice") }
+      notices += 1
+      return .alertFirstButtonReturn
+    }
+    showFreeNoticeIfNeeded(present: dismiss)
+    showFreeNoticeIfNeeded(present: dismiss)
+    guard notices == 1 else { fail("Notice should appear once") }
+    showFreeNoticeIfNeeded(manual: true, present: dismiss)
+    guard notices == 2 else { fail("Notice should be available on request") }
+    print("PASS · free edition notice, fixed URL, no repeat, manual revisit")
     func select(_ title: String, in submenu: String? = nil) {
       let menu = NSMenu()
       fill(menu)
       guard let settings = menu.item(withTitle: "设置")?.submenu,
         let play = menu.item(withTitle: "陪我玩")?.submenu,
         let levels = menu.item(withTitle: "调皮程度")?.submenu,
+        settings.item(withTitle: "免费声明与项目主页…") != nil,
         levels.items.map(\.title) == MischiefLevel.allCases.map(\.title),
         levels.items.filter({ $0.state == .on }).map(\.title) == [pet.level.title],
         settings.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5,
@@ -263,7 +279,7 @@ extension Companion {
     }
     let oldPanel = panel
     let oldBias = pet.memory.habits.bias(for: .phone)
-    select("嘎嘎企鹅", in: "切换桌宠")
+    select("内置 · 嘎嘎企鹅", in: "切换桌宠")
     guard pet.kind == .penguin && pet.level == .playful && released(),
       panel === oldPanel, ride == nil && armedUntil == 0 && !allowAutoRide,
       pet.memory.habits.bias(for: .phone) == 0,
@@ -297,13 +313,13 @@ extension Companion {
     let bias = pet.memory.habits.bias(for: .snack)
     guard bias > 0 else { fail("Missing penguin feedback") }
     select("暂停活动")
-    select("咕咕宝宝", in: "切换桌宠")
+    select("内置 · 咕咕宝宝", in: "切换桌宠")
     guard paused, pet.kind == .baby, pet.level == .wild, pet.memory.habits.bias(for: .phone) == oldBias,
       pet.memory.habits.bias(for: .snack) == 0
     else { fail("Baby memory not restored") }
     select("继续活动")
     select("暂时隐藏")
-    select("嘎嘎企鹅", in: "切换桌宠")
+    select("内置 · 嘎嘎企鹅", in: "切换桌宠")
     guard hidden, !panel.isVisible, ticker == nil, view.atlas.cachedBytes == 0,
       pet.memory.habits.bias(for: .snack) == bias
     else { fail("Hidden switch or penguin feedback") }
@@ -319,7 +335,7 @@ extension Companion {
       do {
         let pack = try PetPackage(contentsOf: file)
         try install(pack, replacing: false)
-        let name = pack.manifest.name
+        let name = pack.originLabel + " · " + pack.manifest.name
         guard panel === oldPanel, pet.kind.manifest?.id == pack.manifest.id,
           library.restored()?.manifest.id == pack.manifest.id,
           let action = pack.manifest.clips["tap"]?.title
@@ -354,14 +370,14 @@ extension Companion {
         guard view.atlas.cachedBytes == 0 else { fail("Package cache on hide") }
         select("显示咕咕嘎嘎")
         let oldGone = { [weak atlas = view.atlas] in atlas == nil }
-        select("咕咕宝宝", in: "切换桌宠")
+        select("内置 · 咕咕宝宝", in: "切换桌宠")
         guard oldGone() && pet.kind == .baby else { fail("Package retained") }
         select(name, in: "切换桌宠")
         try install(pack, replacing: true)
         try uninstall(pack.manifest.id)
         guard pet.kind == .baby && library.names.isEmpty && library.restored() == nil
         else { fail("Package uninstall") }
-        print("PASS · import, native 12-frame playback, menu, hit test, resize, release, reload, update, uninstall")
+        print("PASS · \(name) · import, native 12-frame playback, menu, hit test, resize, release, reload, update, uninstall")
       } catch { fail("Package test failed: \(error)") }
     }
   }

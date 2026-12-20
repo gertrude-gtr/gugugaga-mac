@@ -2,6 +2,7 @@
 // Required Notice: gugugaga-mac (https://github.com/gertrude-gtr/gugugaga-mac)
 import AVFAudio
 import CoreGraphics
+import CryptoKit
 // Shared by the packer and the macOS host. A .pet contains only data.
 // No paths, archive extraction, dynamic classes or executable behavior.
 import Foundation
@@ -97,12 +98,71 @@ struct PetPackage {
   let png: Data
   let voice: Data?
   let tileWidth, tileHeight: Int
+  // Only the project public key is distributed. A pack cannot supply its own trust root.
+  static let publisher = "neVsYWbXCZtjSePeprQAqPk7pM2dMs5l8YwxJc+A3qY="
+  private var signature: Data?
+  // Keep a second copy only if this OS serializes the signed data differently.
+  private var originalEncoding: Data?
+  var isOfficial: Bool { signature != nil }
+  var originLabel: String { isOfficial ? "官方签名" : "社区" }
   private struct Envelope: Codable {
     let manifest: PetManifest
     let png: Data
     let voice: Data?
+    let signature: Data?
+
+    init(_ manifest: PetManifest, _ png: Data, _ voice: Data?) {
+      self.manifest = manifest
+      self.png = png
+      self.voice = voice
+      self.signature = nil
+    }
+
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      manifest = try c.decode(PetManifest.self, forKey: .manifest)
+      png = try c.decode(Data.self, forKey: .png)
+      voice = try c.decodeIfPresent(Data.self, forKey: .voice)
+      // Explicit null or malformed signatures are never treated as legacy packages.
+      signature = c.contains(.signature) ? try c.decode(Data.self, forKey: .signature) : nil
+    }
+
+    func bytes() throws -> Data {
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+      let data = try encoder.encode(self)
+      guard data.count <= PetPackage.maxBytes else { throw PackError("打包后超过 8 MiB，请缩小图集。") }
+      return data
+    }
+
   }
   static let maxBytes = 8 * 1024 * 1024
+
+  // Signed v1 appends a single final JSON field. Verify the original bytes,
+  // independent of key sorting and floating point formatting on the reader's OS.
+  private static let domain = Data("gugugaga-mac/PetForge/v1/Ed25519\0".utf8)
+  private static func suffix(_ proof: Data) -> Data {
+    Data(",\"signature\":\"\(proof.base64EncodedString())\"}".utf8)
+  }
+
+  private static func attach(_ proof: Data, to unsigned: Data) throws -> Data {
+    let suffix = suffix(proof)
+    guard unsigned.last == 0x7d, unsigned.count - 1 + suffix.count <= maxBytes else {
+      throw PackError("无法追加签名，请将角色包缩小到 8 MiB 以内。")
+    }
+    return unsigned.dropLast() + suffix
+  }
+
+  private static func verifies(_ proof: Data, in data: Data) -> Bool {
+    guard proof.count == 64, let raw = Data(base64Encoded: publisher),
+      let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw) else { return false }
+    let tail = suffix(proof)
+    guard data.suffix(tail.count) == tail else { return false }
+    var message = domain
+    message.append(data.dropLast(tail.count))
+    message.append(0x7d)
+    return key.isValidSignature(proof, for: message)
+  }
 
   static func read(_ url: URL, limit: Int = maxBytes) throws -> Data {
     let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -117,12 +177,28 @@ struct PetPackage {
     return data
   }
 
+  private static func checked(_ data: Data) throws -> Envelope {
+    guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
+      throw PackError("无法读取角色包或签名。请检查文件是否完整。")
+    }
+    if let proof = envelope.signature, !verifies(proof, in: data) {
+      throw PackError("官方签名验证失败，已停止加载。请重新下载原包。二创请用新 ID 重新打包为社区作品。")
+    }
+    return envelope
+  }
+
   init(contentsOf file: URL) throws {
     let data = try Self.read(file)
-    guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
-      throw PackError("这不是有效的 PetForge 角色包，文件可能已损坏。")
-    }
+    let envelope = try Self.checked(data)
     try self.init(manifest: envelope.manifest, png: envelope.png, voice: envelope.voice)
+    signature = envelope.signature
+    if isOfficial, (try? encoded()) != data { originalEncoding = data }
+  }
+
+  // Menu verification does not render the sprite sheet or open the audio player.
+  static func verifiesLabel(at file: URL, id: String, name: String) -> Bool {
+    guard let envelope = try? checked(read(file)), envelope.signature != nil else { return false }
+    return envelope.manifest.id == id && envelope.manifest.name == name
   }
 
   init(manifest m: PetManifest, png: Data, voice: Data? = nil) throws {
@@ -198,12 +274,24 @@ struct PetPackage {
   }
 
   func encoded() throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    let data = try encoder.encode(Envelope(manifest: manifest, png: png, voice: voice))
-    guard data.count <= Self.maxBytes else { throw PackError("打包后超过 8 MiB，请缩小图集。") }
-    return data
+    if let originalEncoding { return originalEncoding }
+    let bytes = try Envelope(manifest, png, voice).bytes()
+    guard let signature else { return bytes }
+    return try Self.attach(signature, to: bytes)
   }
+
+  #if PETFORGE_SIGNER
+    func signedBytes(using key: Curve25519.Signing.PrivateKey) throws -> Data {
+      guard !isOfficial else { throw PackError("输入已带有签名。") }
+      let bytes = try encoded()
+      let message = Self.domain + bytes
+      let proof = try key.signature(for: message)
+      guard key.publicKey.isValidSignature(proof, for: message) else {
+        throw PackError("签名自检失败。")
+      }
+      return try Self.attach(proof, to: bytes)
+    }
+  #endif
 }
 
 #if PETFORGE_CLI
@@ -214,7 +302,7 @@ struct PetPackage {
         let args = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
         if args.count == 1 {
           let pack = try PetPackage(contentsOf: args[0])
-          print("OK · \(pack.manifest.name) · \(pack.manifest.id) · \(pack.manifest.clips.count) clips")
+          print("OK · \(pack.originLabel) · \(pack.manifest.name) · \(pack.manifest.id) · \(pack.manifest.clips.count) clips")
           return
         }
         guard (3...4).contains(args.count), args[2].pathExtension.lowercased() == "pet" else {

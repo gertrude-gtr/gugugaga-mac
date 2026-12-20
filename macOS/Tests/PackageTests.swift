@@ -34,6 +34,67 @@ enum PackageTests {
       return try PetPackage(manifest: decoder.decode(PetManifest.self, from: bytes), png: png)
     }
 
+    // Release verification requires only the public key and the distributed file.
+    let release = sample.appendingPathComponent("Pip.pet")
+    let signed = try PetPackage(contentsOf: release)
+    let bytes = try Data(contentsOf: release)
+    let exported = try signed.encoded()
+    assert(exported == bytes && signed.isOfficial && !pack.isOfficial)
+    let scratch = folder.appendingPathComponent("edited.pet")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let communityBytes = try pack.encoded()
+    func edit(_ change: (inout [String: Any]) -> Void) throws -> Data {
+      var object = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
+      change(&object)
+      return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+    let unsigned = try edit { $0["signature"] = nil }
+    try unsigned.write(to: scratch)
+    let decodedUnsigned = try PetPackage(contentsOf: scratch)
+    let rebuilt = try decodedUnsigned.encoded()
+    assert(!decodedUnsigned.isOfficial && rebuilt == communityBytes)
+    let changedAuthor = Data(String(decoding: bytes, as: UTF8.self)
+      .replacingOccurrences(of: "gugugaga-mac", with: "another-user").utf8)
+    assert(changedAuthor != bytes)
+    for invalid in [
+      changedAuthor,
+      bytes + Data([0x20]),
+      try edit { $0["signature"] = NSNull() },
+      try edit { $0["signature"] = Data(repeating: 0, count: 64).base64EncodedString() },
+      try edit { $0["voice"] = Data([1, 2, 3]).base64EncodedString() },
+      try edit { $0["png"] = Data([1, 2, 3]).base64EncodedString() },
+      try edit { $0["official"] = true },
+      try edit {
+        var manifest = $0["manifest"] as! [String: Any]
+        manifest["author"] = "Other"
+        $0["manifest"] = manifest
+      },
+    ] {
+      try invalid.write(to: scratch)
+      reject { _ = try PetPackage(contentsOf: scratch) }
+    }
+    try library.install(pack, replacing: false)
+    assert(library.originLabel(m.id, name: m.name) == "社区")
+    try library.install(signed, replacing: true)
+    let reopened = PetLibrary(directory: folder, prefs: prefs)
+    let verified = try reopened.load(m.id)
+    assert(verified.isOfficial && reopened.originLabel(m.id, name: m.name) == "官方签名")
+    assert(reopened.originLabel(m.id, name: "另一个名字") == "待核对")
+    reject { try reopened.install(pack, replacing: true) }
+    let installed = folder.appendingPathComponent(m.id + ".pet")
+    let roundTrip = try Data(contentsOf: installed)
+    assert(roundTrip == bytes)
+    try unsigned.write(to: installed, options: .atomic)
+    assert(reopened.originLabel(m.id, name: m.name) == "待核对")
+    reject { _ = try reopened.load(m.id) }
+    prefs.set("pack." + m.id, forKey: "activePet")
+    var warned = false
+    let unavailable = reopened.restored { _ in warned = true }
+    assert(warned && unavailable == nil)
+    try reopened.remove(m.id)
+    prefs.removeObject(forKey: "activePet")
+    print("PASS · official signature, clean export, community upgrade, tamper rejection and safe fallback")
+
     for invalid in [
       "", "../escape", "a..b", "AB", "cat.pet/", "a\nb", ".", "left\\right",
       "x" + String(repeating: "y", count: 64),

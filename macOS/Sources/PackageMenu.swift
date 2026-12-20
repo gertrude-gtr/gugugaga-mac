@@ -4,6 +4,20 @@ import UniformTypeIdentifiers
 extension Companion {
   private var petType: UTType { UTType(filenameExtension: "pet") ?? .data }
 
+  func petChoice(_ title: String, source: String, checked: Bool = false,
+                 action: @escaping () -> Void) -> NSMenuItem {
+    let item = MenuCommand(source + " · " + title, checked: checked, action)
+    let symbol: String
+    switch source {
+    case "内置": symbol = "house"
+    case "官方签名": symbol = "checkmark.seal.fill"
+    case "待核对": symbol = "exclamationmark.triangle"
+    default: symbol = "person.2"
+    }
+    item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: source)
+    return item
+  }
+
   func application(_ application: NSApplication, open urls: [URL]) {
     guard let file = urls.first, !testing else { return }
     if started { confirmImport(file) } else { pendingImport = file }
@@ -27,6 +41,7 @@ extension Companion {
         throw PackError("请选取本地 .pet 文件。")
       }
       let pack = try PetPackage(contentsOf: url)
+      try library.checkReplacement(pack)
       let m = pack.manifest
       let old = library.names[m.id]
       let alert = NSAlert()
@@ -37,6 +52,7 @@ extension Companion {
         ? "将复制角色包到此 Mac，并切换到新桌宠。"
         : "ID 相同。更新将替换原图和动作，保留这只桌宠的记忆和本地录音。"
       alert.informativeText = [
+        pack.isOfficial ? "官方签名 · 已通过咕咕嘎嘎项目公钥验证" : "社区作品 · 未经项目签名，作者和授权由制作者填写",
         "作者 · \(m.author)　　\(m.clips.count) 组动作", "ID · \(m.id)",
         pack.voice == nil ? "无内置声音" : "含一段音效，跟随播放音效开关",
         "包内授权说明 · \(m.license)", "", note,
@@ -62,7 +78,8 @@ extension Companion {
     panel.allowedContentTypes = [petType]
     panel.nameFieldStringValue = pack.manifest.id + ".pet"
     panel.title = "导出角色包"
-    panel.message = "包含角色信息、图集、动作及包内原声，不含本机记忆和另选录音。请按素材授权范围分享。"
+    panel.message = (pack.isOfficial ? "保留官方签名。" : "导出社区作品。")
+      + "包含角色信息、图集、动作及包内原声，不含本机记忆和另选录音。请按素材授权范围分享。"
     NSApp.activate(ignoringOtherApps: true)
     guard panel.runModal() == .OK, let url = panel.url else { return }
     do { try pack.encoded().write(to: url, options: .atomic) } catch { NSAlert(error: error).runModal() }
@@ -93,15 +110,16 @@ extension Companion {
     for id in names.keys.sorted() {
       let name = names[id]!
       let title = counts[name] == 1 ? name : name + "  ·  " + id
+      let source = library.originLabel(id, name: name)
       menu.addItem(
-        MenuCommand(title, checked: pet.kind.manifest?.id == id) { [unowned self] in
+        petChoice(title, source: source, checked: pet.kind.manifest?.id == id) { [unowned self] in
           guard pet.kind.manifest?.id != id else { return }
           do {
             let package = try library.load(id)
             switchPet(to: .imported(package.manifest), package: package)
           } catch { NSAlert(error: error).runModal() }
         })
-      choices.addItem(MenuCommand(title) { [unowned self] in confirmRemoval(id, name: name) })
+      choices.addItem(petChoice(title, source: source) { [unowned self] in confirmRemoval(id, name: name) })
     }
     menu.addItem(.separator())
     menu.addItem(MenuCommand("导入角色包…") { [unowned self] in choosePackage() })

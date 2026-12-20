@@ -12,6 +12,8 @@ PetForge helps you find that kind of gesture in a reference picture. It includes
 
 With 咕咕嘎嘎 0.6.0, save [Pip.pet](examples/pip/Pip.pet). Right-click the pet and select **切换桌宠 → 导入角色包…**. Confirm the package details. Tap Pip to sneeze or pat her head for a smile. No compiler is needed to import a pet. See [the pack format and build command](references/packages.md) to create your own.
 
+Starting in 0.9.0, the app verifies the distributed Pip example offline. The regular packer creates community pets. Use a new ID when adapting a signed character.
+
 ## Meet Pip
 
 On a Mac with Xcode or Command Line Tools, run the following from the repository root. Skip the first line if you are already in the skill folder. The demo runs locally without an API key, network connection or installed pet app.

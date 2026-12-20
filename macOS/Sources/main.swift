@@ -85,7 +85,8 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     screen = initial
     let size = prefs.integer(forKey: "height")
-    let restored = library.restored()
+    var restoreError: Error?
+    let restored = library.restored { restoreError = $0 }
     pet = store.load(
       restored.map { .imported($0.manifest) } ?? store.selected, bounds: screen.visibleFrame,
       size: [108, 144, 192].contains(size) ? CGFloat(size) : 144)
@@ -128,7 +129,6 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       quiet = true
       hideFull = false
     }
-    started = true
     observeRideInterruptions()
     nextSave = now + 25
     refresh()
@@ -136,10 +136,53 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     draw()
     scheduleTicks()
     lastTime = now
-    if testing { smokeTest() }
+    if testing {
+      smokeTest()
+    } else {
+      showFreeNoticeIfNeeded()
+      if let error = restoreError {
+        let alert = NSAlert(error: error)
+        alert.informativeText = "已切回内置宝宝。原角色的记忆和个人录音仍保留。"
+        alert.runModal()
+      }
+    }
+    started = true
     if let file = pendingImport {
       pendingImport = nil
       confirmImport(file)
+    }
+  }
+
+  static let projectPage = URL(string: "https://github.com/gertrude-gtr/gugugaga-mac")!
+  private static let noticeKey = "didSeeFreeEditionNotice"
+
+  func freeNotice() -> NSAlert {
+    let alert = NSAlert()
+    alert.messageText = "你好呀，我是咕咕嘎嘎！"
+    alert.informativeText = """
+      这个版本的桌宠可以免费下载，不需要激活码。
+
+      如果有人向你收费出售这个版本，请先到项目主页核对。请勿倒卖或打包收费。
+
+      github.com/gertrude-gtr/gugugaga-mac
+      """
+    alert.addButton(withTitle: "知道啦")
+    alert.addButton(withTitle: "前往 GitHub")
+    return alert
+  }
+
+  func showFreeNoticeIfNeeded(
+    manual: Bool = false,
+    present: (NSAlert) -> NSApplication.ModalResponse = {
+      NSApp.activate(ignoringOtherApps: true)
+      return $0.runModal()
+    }
+  ) {
+    guard manual || !prefs.bool(forKey: Self.noticeKey) else { return }
+    let result = present(freeNotice())
+    prefs.set(true, forKey: Self.noticeKey)
+    if result == .alertSecondButtonReturn {
+      NSWorkspace.shared.open(Self.projectPage)
     }
   }
   private func loadArt(package: PetPackage?) {
@@ -151,7 +194,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pixelHeight: pixelHeight, kind: pet.kind)
     }
     item.button?.image = view.atlas.icon(width: 22)
-    item.button?.toolTip = "咕咕嘎嘎 · " + pet.kind.name
+    item.button?.toolTip = "咕咕嘎嘎 · " + (package?.originLabel ?? "内置") + " · " + pet.kind.name
     let icon = package == nil ? view.atlas[.grin] : view.atlas.sprite(pet.look)
     NSApp.applicationIconImage = NSImage(
       cgImage: icon.bitmap,
@@ -193,7 +236,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     for kind in PetKind.builtIns {
       menu.addItem(
-        MenuCommand(kind.name, checked: pet.kind == kind) { [unowned self] in
+        petChoice(kind.name, source: "内置", checked: pet.kind == kind) { [unowned self] in
           switchPet(to: kind)
         })
     }
@@ -676,6 +719,11 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateScale()
         pet.reset(screen.visibleFrame)
       })
+    m.addItem(.separator())
+    m.addItem(MenuCommand("免费声明与项目主页…") { [unowned self] in
+      cancelPointerPlay()
+      showFreeNoticeIfNeeded(manual: true)
+    })
     root.submenu = m
     return root
   }
