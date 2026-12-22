@@ -6,7 +6,7 @@
 
 ## 1　选对文件
 
-先看[项目发布页](https://github.com/gertrude-gtr/gugugaga-mac/releases)。**0.9.2 正在准备中，暂未公开发布安装包。** 如果手里已有可信的本地构建，可继续下一步。
+**[下载 0.9.2 安装包（DMG，约 61 MB）](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.dmg)**，同时保存 [DMG 签名](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.dmg.sig) 以便验证。也可以选择[备用 ZIP](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.zip) 和 [ZIP 签名](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.zip.sig)。[版本发布页](https://github.com/gertrude-gtr/gugugaga-mac/releases/tag/v0.9.2)列出了全部附件和校验值。
 
 | 在附件里看到的文件 | 用途 |
 | --- | --- |

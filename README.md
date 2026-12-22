@@ -16,7 +16,9 @@
   <a href="macOS/Release/README.md">验证签名</a>
 </p>
 
-> **0.9.2 安装包正在准备中，尚未公开发布。** 适用于 Apple 芯片 Mac 和 macOS 13 及以上系统。免费，无需激活码。请勿购买第三方转售的副本。GitHub 的「Download ZIP」提供源码。
+> **[下载咕咕嘎嘎 0.9.2（DMG，约 61 MB）](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.dmg)**　·　[备用 ZIP](https://github.com/gertrude-gtr/gugugaga-mac/releases/download/v0.9.2/gugugaga-0.9.2-mac-arm64.zip)　·　[签名与校验文件](https://github.com/gertrude-gtr/gugugaga-mac/releases/tag/v0.9.2)
+>
+> 适用于搭载 Apple 芯片的 Mac，需要 macOS 13 或更高版本。免费，无需激活码。请勿购买第三方转售的副本。GitHub 的「Download ZIP」提供源码。
 
 ## 今天谁陪你上班？
 
