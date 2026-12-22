@@ -215,7 +215,6 @@ final class Atlas {
     load(
       10,
       [
-        (.reach, 30, 7, 330, 522), (.bend, 378, 7, 330, 522), (.pull, 735, 7, 330, 522),
         (.stretch, 1091, 7, 330, 522),
         (.mantle, 28, 551, 330, 463), (.turn, 383, 551, 306, 445), (.swing, 753, 551, 306, 466),
         (.kick, 1122, 551, 306, 526),
@@ -227,6 +226,15 @@ final class Atlas {
         (.stash, 1120, 38, 294, 464),
         (.slipper, 34, 508, 304, 558), (.inspect, 396, 508, 304, 558),
         (.speak, 756, 508, 304, 558), (.answer, 1124, 508, 304, 558),
+      ])
+    // Align each supporting shoe ten pixels inside the tile's left edge.
+    load(
+      19,
+      [
+        (.climb1, 109, 0, 308, 512), (.climb2, 478, 0, 308, 512),
+        (.climb3, 851, 0, 308, 512), (.climb4, 1225, 0, 308, 512),
+        (.climb5, 107, 512, 308, 512), (.climb6, 480, 512, 308, 512),
+        (.climb7, 853, 512, 308, 512), (.climb8, 1228, 512, 308, 512),
       ])
     load(12, [(.brace, 741, 544, 342, 514), (.knees, 1119, 558, 300, 501)])
     // Register the soles together. Keep all the face poses at the same scale.

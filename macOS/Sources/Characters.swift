@@ -68,6 +68,9 @@ enum PetKind: Equatable {
       switch pose {
       case .loaf, .sly, .skid, .glide, .brake, .wings, .wave, .fish, .nibble, .chew, .crumbs:
         return self == .penguin
+      case .climb1, .climb2, .climb3, .climb4, .climb5, .climb6, .climb7, .climb8:
+        return self == .baby
+      case .reach, .bend, .pull: return self == .penguin
       case .phone, .slipper, .inspect, .speak, .answer, .hand, .lip, .nose: return self == .baby
       default: return true
       }
