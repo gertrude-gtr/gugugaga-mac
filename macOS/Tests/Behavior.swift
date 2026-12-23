@@ -165,11 +165,22 @@ import Foundation
       assert(gait.count == 8 && demo.point.x == 280)
       demo.climb(target)
       var climb = Set<Pose>()
+      var hop = Set<Pose>()
       for _ in 0..<1000 where demo.mode != .sit {
         demo.tick(dt)
-        if demo.mode == .climb || demo.mode == .hop { climb.insert(demo.look.pose) }
+        if demo.mode == .climb {
+          let look = demo.look
+          climb.insert(look.pose)
+          assert(look.flip == (target.side > 0))
+          let edge = look.flip ? window.box.maxX : window.box.minX
+          assert(abs(look.x - target.side * look.size * 144 / 512 - edge) < 0.01)
+        } else if demo.mode == .hop {
+          hop.insert(demo.look.pose)
+        }
       }
-      assert(climb.count == 8 && demo.mode == .sit)
+      assert(climb == [.climb1, .climb2, .climb3, .climb4, .climb5, .climb6, .climb7, .climb8])
+      assert(hop == [.stretch, .mantle, .turn, .swing, .kick])
+      assert(demo.mode == .sit)
       print(
         "PASS · \(Int(hz)) Hz, \(PetKind.baby.poses.count) poses, gait, climb, gestures and handoffs"
       )

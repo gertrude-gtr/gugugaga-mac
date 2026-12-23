@@ -23,7 +23,7 @@ cp -X Packaging/Gugu.icns "$bundle/Resources/"
 cp -X ../造型素材/{02-抢光标-接电话-扮小猪,03-头顶小猪,04-藏光标}.png \
   ../造型素材/{06-爬窗-坐下-惊讶,07-待机-眨眼-落地-打盹,08-轻碰鼻尖,09-迈步}.png \
   ../造型素材/{10-爬窗转身,11-偷光标和拖鞋来电,12-表情和缓冲,13-猪鼻子}.png \
-  ../造型素材/{14-咕咕的表情,15-摔个屁股墩,16-捡鞋与起身,17-鬼脸和躲猫猫,18-失重和喷嚏}.png \
+  ../造型素材/{14-咕咕的表情,15-摔个屁股墩,16-捡鞋与起身,17-鬼脸和躲猫猫,18-失重和喷嚏,19-交替爬窗}.png \
   "$bundle/Resources/Art/"
 # Preserve the original media bytes and their existing provenance metadata.
 ./origin.sh sources > "$legal/Sources.sha256"

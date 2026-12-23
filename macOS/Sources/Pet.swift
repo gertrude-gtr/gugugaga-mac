@@ -4,6 +4,7 @@ import Foundation
 enum Pose: Int, CaseIterable {
   case grin, glance, nose, glare, thief, phone, pig, peek, hiding
   case stride1, stride2, stride3, stride4, stride5, stride6, stride7, stride8
+  case climb1, climb2, climb3, climb4, climb5, climb6, climb7, climb8
   case reach, bend, pull, stretch, mantle, turn, swing, kick, sitting, surprised
   case pigLook, pigChin, pigCheek
   case dash1, dash2, dash3, stash, slipper, inspect, speak, answer
@@ -704,6 +705,9 @@ final class Pet {
   }
   // Integrate a smooth pull and a short planted-hand pause twice per climbing cycle.
   private func climbHeight(_ seconds: Double) -> Double {
+    if kind == .baby {
+      return 0.36 * seconds - 0.02 * sin(seconds * 4 * Double.pi)
+    }
     let phase = seconds * 8 * Double.pi
     return 0.95 * seconds - 0.70 * sin(phase) / (7.4 * Double.pi)
   }
@@ -777,8 +781,19 @@ final class Pet {
       // Two gentle centre-of-gravity peaks per stride, lowest at foot contact.
       a.y += h * 0.013 * (1 - cos((phase - 0.06) * 4 * Double.pi))
     case .climb:
-      a.pose = cycle(t * 2, [.reach, .bend, .pull, .stretch])
-      a.flip = route?.side == 1
+      if kind == .baby, let path = route {
+        // The sheet faces right and the supporting toe is 144 px right of centre.
+        a.flip = path.side > 0
+        let edge = a.flip ? path.ledge.box.maxX : path.ledge.box.minX
+        a.x = edge + path.side * h * (144.0 / 512)
+        a.pose = sequence(
+          t.truncatingRemainder(dividingBy: 0.98),
+          [(0, .climb1), (0.16, .climb2), (0.28, .climb3), (0.38, .climb4),
+           (0.49, .climb5), (0.64, .climb6), (0.75, .climb7), (0.87, .climb8)])
+      } else {
+        a.pose = cycle(t * 2, [.reach, .bend, .pull, .stretch])
+        a.flip = route?.side == 1
+      }
     case .hop:
       a.flip = route?.side == 1
       a.pose = sequence(

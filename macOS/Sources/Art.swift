@@ -9,9 +9,68 @@ struct Sprite {
   let aspect: CGFloat
   var byteCount: Int { bitmap.bytesPerRow * h + alpha.count }
 
-  init(_ sheet: CGImage, _ rect: CGRect, heightLimit: Int?) {
+  struct ClimbFrame {
+    let angle, edge, top, bob, headShift, nod: CGFloat
+    init(_ angle: CGFloat, _ edge: CGFloat, _ top: CGFloat, _ bob: CGFloat,
+         _ headShift: CGFloat, _ nod: CGFloat) {
+      self.angle = angle
+      self.edge = edge
+      self.top = top
+      self.bob = bob
+      self.headShift = headShift
+      self.nod = nod
+    }
+    static let poses: [Pose] = [.climb1, .climb2, .climb3, .climb4, .climb5, .climb6, .climb7, .climb8]
+    static let offsets: [Pose: ClimbFrame] = [
+      .climb1: .init(0.133, 354.9, -16.9,  3,  0, 0.066),
+      .climb2: .init(0.156, 353.4, -21.5,  1, -1, 0.070),
+      .climb3: .init(0.165, 354.4, -23.6, -3,  0, 0.086),
+      .climb4: .init(0.181, 357.7, -26.7,  0,  1, 0.095),
+      .climb5: .init(0.181, 357.0, -25.9,  3,  2, 0.096),
+      .climb6: .init(0.195, 358.8, -28.7,  1,  1, 0.083),
+      .climb7: .init(0.202, 362.5, -30.3, -3,  0, 0.072),
+      .climb8: .init(0.195, 360.6, -28.6,  0, -1, 0.065),
+    ]
+
+    func draw(in ctx: CGContext, body: CGImage, walk: CGImage) {
+      // Scale the entire pose around the supporting toe, retaining the GIF's grip.
+      let bodyScale: CGFloat = 0.805
+      ctx.saveGState()
+      ctx.translateBy(x: 304, y: 9)
+      ctx.scaleBy(x: bodyScale, y: bodyScale)
+      ctx.translateBy(x: -edge, y: 494 + top - bob)
+      ctx.rotate(by: angle)
+      ctx.scaleBy(x: 1.03, y: 1.03)
+      ctx.draw(body, in: CGRect(x: 0, y: -512, width: 384, height: 512))
+      ctx.restoreGState()
+
+      // Trace the jaw on stride 2 in the original walk sheet's top-left coordinates.
+      ctx.saveGState()
+      ctx.translateBy(x: 181 + headShift, y: 221 - bob * bodyScale)
+      ctx.rotate(by: nod)
+      ctx.scaleBy(x: 1, y: -1)
+      ctx.translateBy(x: -566, y: -291)
+      ctx.beginPath()
+      ctx.move(to: CGPoint(x: 390, y: 0))
+      ctx.addLine(to: CGPoint(x: 702, y: 0))
+      ctx.addLine(to: CGPoint(x: 702, y: 291))
+      ctx.addLine(to: CGPoint(x: 592, y: 290))
+      ctx.addCurve(to: CGPoint(x: 505, y: 278), control1: CGPoint(x: 563, y: 296),
+                   control2: CGPoint(x: 522, y: 287))
+      ctx.addLine(to: CGPoint(x: 390, y: 276))
+      ctx.closePath()
+      ctx.clip()
+      ctx.translateBy(x: 0, y: CGFloat(walk.height))
+      ctx.scaleBy(x: 1, y: -1)
+      ctx.draw(walk, in: CGRect(x: 0, y: 0, width: walk.width, height: walk.height))
+      ctx.restoreGState()
+    }
+  }
+
+  init(_ sheet: CGImage, _ rect: CGRect, heightLimit: Int?, climb: ClimbFrame? = nil,
+       walk: CGImage? = nil) {
     let part = sheet.cropping(to: rect)!
-    aspect = CGFloat(part.width) / CGFloat(part.height)
+    aspect = climb == nil ? CGFloat(part.width) / CGFloat(part.height) : 320.0 / 512
     h = min(part.height, heightLimit ?? part.height)
     w = max(1, Int((CGFloat(h) * aspect).rounded()))
     let space = CGColorSpaceCreateDeviceRGB()
@@ -19,7 +78,13 @@ struct Sprite {
       data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
       space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     context.interpolationQuality = .high
-    context.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
+    if let climb, let walk {
+      let scale = CGFloat(h) / 512
+      context.scaleBy(x: scale, y: scale)
+      climb.draw(in: context, body: part, walk: walk)
+    } else {
+      context.draw(part, in: CGRect(x: 0, y: 0, width: w, height: h))
+    }
     let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
     // Low-opacity matte left by the sprite generator must not form a visible rectangle.
     var hits = [UInt8](repeating: 0, count: (w * h + 7) / 8)
@@ -134,8 +199,14 @@ final class Atlas {
     autoreleasepool {
       let image = CGImageSourceCreateImageAtIndex(
         CGImageSourceCreateWithURL(sheet.file as CFURL, nil)!, 0, nil)!
+      // Composite once per scale, before generating the shared hit mask.
+      let walk: CGImage? = id == source[.climb1]
+        ? CGImageSourceCreateImageAtIndex(
+            CGImageSourceCreateWithURL(sheets[source[.stride2]!]!.file as CFURL, nil)!, 0, nil)!
+        : nil
       for (key, rect) in sheet.tiles {
-        let sprite = Sprite(image, rect, heightLimit: limit(for: key))
+        let sprite = Sprite(
+          image, rect, heightLimit: limit(for: key), climb: Sprite.ClimbFrame.offsets[key], walk: walk)
         sprites[key] = sprite
         cachedBytes += sprite.byteCount
       }
@@ -215,7 +286,6 @@ final class Atlas {
     load(
       10,
       [
-        (.reach, 30, 7, 330, 522), (.bend, 378, 7, 330, 522), (.pull, 735, 7, 330, 522),
         (.stretch, 1091, 7, 330, 522),
         (.mantle, 28, 551, 330, 463), (.turn, 383, 551, 306, 445), (.swing, 753, 551, 306, 466),
         (.kick, 1122, 551, 306, 526),
@@ -228,6 +298,9 @@ final class Atlas {
         (.slipper, 34, 508, 304, 558), (.inspect, 396, 508, 304, 558),
         (.speak, 756, 508, 304, 558), (.answer, 1124, 508, 304, 558),
       ])
+    load(19, Sprite.ClimbFrame.poses.enumerated().map { index, pose in
+      (pose, index % 4 * 384, index / 4 * 512, 384, 512)
+    })
     load(12, [(.brace, 741, 544, 342, 514), (.knees, 1119, 558, 300, 501)])
     // Register the soles together. Keep all the face poses at the same scale.
     load(
