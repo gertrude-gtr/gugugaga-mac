@@ -782,14 +782,14 @@ final class Pet {
       a.y += h * 0.013 * (1 - cos((phase - 0.06) * 4 * Double.pi))
     case .climb:
       if kind == .baby, let path = route {
-        // The new sheet faces left. Its supporting toe is 144 px left of centre.
-        a.flip = path.side < 0
-        let edge = a.flip ? path.ledge.box.minX : path.ledge.box.maxX
+        // The sheet faces right and the supporting toe is 144 px right of centre.
+        a.flip = path.side > 0
+        let edge = a.flip ? path.ledge.box.maxX : path.ledge.box.minX
         a.x = edge + path.side * h * (144.0 / 512)
         a.pose = sequence(
-          t.truncatingRemainder(dividingBy: 1),
-          [(0, .climb1), (0.16, .climb2), (0.28, .climb3), (0.40, .climb4),
-           (0.50, .climb5), (0.66, .climb6), (0.78, .climb7), (0.90, .climb8)])
+          t.truncatingRemainder(dividingBy: 0.98),
+          [(0, .climb1), (0.16, .climb2), (0.28, .climb3), (0.38, .climb4),
+           (0.49, .climb5), (0.64, .climb6), (0.75, .climb7), (0.87, .climb8)])
       } else {
         a.pose = cycle(t * 2, [.reach, .bend, .pull, .stretch])
         a.flip = route?.side == 1

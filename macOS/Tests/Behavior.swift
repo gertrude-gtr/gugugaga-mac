@@ -171,8 +171,8 @@ import Foundation
         if demo.mode == .climb {
           let look = demo.look
           climb.insert(look.pose)
-          assert(look.flip == (target.side < 0))
-          let edge = look.flip ? window.box.minX : window.box.maxX
+          assert(look.flip == (target.side > 0))
+          let edge = look.flip ? window.box.maxX : window.box.minX
           assert(abs(look.x - target.side * look.size * 144 / 512 - edge) < 0.01)
         } else if demo.mode == .hop {
           hop.insert(demo.look.pose)

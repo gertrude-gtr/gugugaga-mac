@@ -318,6 +318,27 @@ enum Lightweight {
         assert(atlas.cachedBytes <= Atlas.capacity)
         assert(item.h <= Int(ceil(1.92 * Double(px))))
       }
+      for pose in Sprite.ClimbFrame.poses {
+        let sprite = atlas[pose]
+        // The head must stay as wide as the walking head at eye level.
+        func eyeLineWidth(_ item: Sprite) -> CGFloat {
+          let pixels = (0..<item.w).filter { column in
+            item.contains(x: (CGFloat(column) + 0.5) / CGFloat(item.w), y: 0.70, mirrored: false)
+          }
+          return CGFloat(pixels.count) / CGFloat(item.h)
+        }
+        assert(abs(eyeLineWidth(sprite) - eyeLineWidth(atlas[.stride2])) < 0.04)
+        for mirror in [false, true] {
+          let edge: CGFloat = mirror ? 0.05 : 0.95
+          let shoe = (0..<sprite.h / 3).contains { row in
+            (-2...2).contains { dx in
+              sprite.contains(x: edge + CGFloat(dx) / CGFloat(sprite.w),
+                y: CGFloat(row) / CGFloat(sprite.h), mirrored: mirror)
+            }
+          }
+          assert(shoe, "Missing foot contact for \(pose) at \(px)px")
+        }
+      }
       let face = atlas[.calm]
       assert(face.h == px && face.contains(x: 0.50, y: 0.75, mirrored: false))
       assert(!face.contains(x: 0, y: 0, mirrored: false))
