@@ -9,6 +9,7 @@ enum VoiceLine: String, CaseIterable {
 extension Pet {
   // Use the action clock so pausing or interrupting an action also cancels pending speech.
   func voiceLine(since previous: Double) -> VoiceLine? {
+    guard !welcoming else { return nil }
     if case .stunt(let trick) = mode {
       guard scene?.caught == nil, previous < trick.cue, t >= trick.cue else { return nil }
       if kind.manifest != nil { return .hello }

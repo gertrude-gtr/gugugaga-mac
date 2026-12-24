@@ -155,7 +155,9 @@ extension Companion {
         settings.item(withTitle: "关于咕咕嘎嘎…") != nil,
         levels.items.map(\.title) == MischiefLevel.allCases.map(\.title),
         levels.items.filter({ $0.state == .on }).map(\.title) == [pet.level.title],
-        settings.item(withTitle: "她的小习惯")?.submenu?.numberOfItems == 5,
+        settings.item(withTitle: "她的小习惯")?.submenu?.items.contains(where: {
+          $0.title == "你的作息 · " + pet.rhythmSummary
+        }) == true,
         menu.items.filter({ $0 is MenuCommand || $0.hasSubmenu }).count == 7
       else { fail("Compact menu, levels or habit summary") }
       let choices = submenu.flatMap { name in
@@ -247,6 +249,19 @@ extension Companion {
       guard let trick = pet.scene?.trick, level.repertoire.contains(trick) else { fail("Out-of-tier random choice") }
     }
     select("自动恶作剧", in: "设置")
+    select("偷偷搞事", in: "表演一下")
+    pet.observePointer(CGPoint(x: pet.point.x - 3 * pet.h, y: pet.point.y), elapsed: 0.05)
+    pet.tick(0.05)
+    pet.observePointer(CGPoint(x: pet.point.x, y: pet.point.y + 0.6 * pet.h), elapsed: 0.05)
+    pet.tick(0.05)
+    draw()
+    checkComposition()
+    guard pet.plan?.phase == .innocent && ride == nil && !pet.realPointerAct else {
+      fail("Sneak reaction or pointer isolation")
+    }
+    pet.touch(head: false)
+    guard pet.mode == .act(.busted) && pet.plan == nil else { fail("Sneak catch") }
+    print("PASS · sneak menu, startled pose and catching without pointer control")
     select(Gag.steal.rawValue, in: "表演一下")
     for _ in 0..<170 { pet.tick(1 / 60) }
     draw()

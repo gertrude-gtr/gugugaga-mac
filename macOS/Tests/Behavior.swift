@@ -4,6 +4,7 @@ import Foundation
 @main struct Behavior {
   static func main() throws {
     try Lightweight.check()
+    try CompanionTests.check()
     try CharacterTests.check()
     try PackageTests.check()
     try PrankTests.check()

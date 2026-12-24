@@ -37,6 +37,8 @@ struct PetManifest: Codable {
     let affection, curiosity, caution, drowsiness: Double
   }
   let traits: Traits?
+  // Optional v1 aliases point only at the pack's validated, non-executable clips.
+  let behavior: [String: String]?
   let version: Int
   let id, name, author, license: String
   let columns, rows: Int
@@ -47,7 +49,7 @@ struct PetManifest: Codable {
   fileprivate(set) var aspect: CGFloat = 1
   fileprivate(set) var footOffset: CGFloat = 0
   enum CodingKeys: String, CodingKey {
-    case version, id, name, author, license, columns, rows, groundInset, mirror, clips, traits
+    case version, id, name, author, license, columns, rows, groundInset, mirror, clips, traits, behavior
   }
 
   static let actions = ["tap", "doubleTap", "pat", "tease", "greet"]
@@ -89,6 +91,11 @@ struct PetManifest: Codable {
       else {
         throw PackError("请核对动作名称、帧号及逐帧时长。帧号从 1 开始，每帧 20 到 10000 毫秒。")
       }
+    }
+    for (event, key) in behavior ?? [:] {
+      guard ["sneak", "caught", "welcome"].contains(event),
+        Self.actions.contains(key), let clip = clips[key], clip.seconds <= 8
+      else { throw PackError("behavior 只能为 sneak、caught、welcome 指定包内已有、时长不超过 8 秒的互动动作。") }
     }
   }
 }

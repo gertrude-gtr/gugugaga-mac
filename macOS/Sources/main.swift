@@ -301,6 +301,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       followUntil = now + 0.5
     }
     pet.updateWindows(result.windows)
+    if result.fullscreen && !fullscreen { pet.suspendAttention() }
     fullscreen = result.fullscreen
     if fullscreen { cancelPointerPlay() }
     covered = hideFull && fullscreen && startMouse == nil
@@ -344,7 +345,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func step() {
     defer { scheduleTicks() }
     let time = now
-    if time - lastTime > 2 { pet.syncTime(to: Date()) }
+    if time - lastTime > 2 {
+      pet.suspendAttention()
+      pet.syncTime(to: Date())
+    }
     let elapsed = min(max(0.067, (ticker?.timeInterval ?? 0) * 1.5), max(0, time - lastTime))
     lastTime = time
     let previousMode = pet.mode
@@ -363,7 +367,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       var dt = wasCovered || previousMode != pet.mode ? 0 : elapsed
       if ride == nil {
         let allowFlop = !pass && !fullscreen && time >= armedUntil && NSEvent.pressedMouseButtons == 0
-        pet.observePointer(p, elapsed: dt, allowFlop: allowFlop)
+        pet.observePointer(p, elapsed: dt, allowFlop: allowFlop, trackActivity: !pass && !fullscreen)
       }
       if pet.cadence == 2 {
         lastSleepTick += dt
@@ -526,8 +530,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     let h = pet.memory.habits
     let lines = [
-      "天生性格 · " + h.character, "常待的地方 · " + h.preferredSpot,
+      "现在的性格 · " + h.character + ((h.alertness ?? 0) >= 2 ? "，会装睡" : ""),
+      "常待的地方 · " + h.preferredSpot,
       "最受欢迎 · " + (h.favorite?.rawValue ?? "还在观察"),
+      "你的作息 · " + pet.rhythmSummary,
     ]
     for line in lines { menu.addItem(withTitle: line, action: nil, keyEquivalent: "") }
     menu.addItem(.separator())
@@ -535,7 +541,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       MenuCommand("重置性格与记忆…") { [unowned self] in
         let alert = NSAlert()
         alert.messageText = "重新认识\(pet.kind.name)？"
-        alert.informativeText = "只重置当前这只的性格、心情、互动记录和偏好。大小、音源和静音设置都会保留。此操作无法撤销。"
+        alert.informativeText = "只重置当前这只的性格、心情、互动记录、作息和偏好。大小、音源和静音设置都会保留。此操作无法撤销。"
         alert.addButton(withTitle: "取消")
         alert.addButton(withTitle: "重置")
         if alert.runModal() == .alertSecondButtonReturn {
@@ -572,7 +578,10 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cancelPointerPlay()
         paused.toggle()
         if !paused { pet.syncTime(to: Date()) }
-        if paused { sound?.stop() }
+        if paused {
+          pet.suspendAttention()
+          draw()
+        }
         lastTime = now
         scheduleTicks()
       })
@@ -581,6 +590,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cancelPointerPlay()
         hidden.toggle()
         if hidden {
+          pet.suspendAttention()
           sound?.stop()
           sound = nil
           save()
@@ -601,6 +611,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   private func showPrank(_ trick: Prank) {
     wake()
+    pet.requestPrank()
     pet.playPrank(trick)
     draw()
     scheduleTicks()
@@ -628,6 +639,14 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(tricks)
     let play = NSMenuItem(title: "表演一下", action: nil, keyEquivalent: "")
     let gags = NSMenu()
+    let sneak = MenuCommand("偷偷搞事") { [unowned self] in
+      wake()
+      pet.startSneak()
+      draw()
+      scheduleTicks()
+    }
+    sneak.toolTip = "鼠标靠近她会装乖。移开等她偷看，再靠近就能抓包。不会移动真实鼠标。"
+    gags.addItem(sneak)
     for gag in pet.kind.acts {
       gags.addItem(
         MenuCommand(gag.rawValue) { [unowned self] in
@@ -643,6 +662,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let clip = m.clips[key] else { continue }
         gags.addItem(MenuCommand(clip.title ?? fallback[key] ?? key) { [unowned self] in
           wake()
+          pet.requestPrank()
           pet.playRoutine(key)
           draw()
           scheduleTicks()
@@ -722,6 +742,7 @@ final class Companion: NSObject, NSApplicationDelegate, NSMenuDelegate {
       MenuCommand("鼠标穿透", checked: pass) { [unowned self] in
         cancelPointerPlay()
         pass.toggle()
+        pet.suspendAttention()
         updateHitTest(NSEvent.mouseLocation)
         scheduleTicks()
       })

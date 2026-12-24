@@ -34,6 +34,26 @@ enum PackageTests {
       return try PetPackage(manifest: decoder.decode(PetManifest.self, from: bytes), png: png)
     }
 
+    let aliases = ["sneak": "doubleTap", "caught": "pat", "welcome": "tease"]
+    let adaptive = try modified { $0["behavior"] = aliases }
+    let adaptiveKind = PetKind.imported(adaptive.manifest)
+    CompanionTests.interaction(adaptiveKind, rate: 30, success: .routine("doubleTap"), caught: .routine("pat"))
+    CompanionTests.returning(adaptiveKind, greeting: .routine("tease"))
+    CompanionTests.interaction(.imported(m), rate: 30, success: .routine("tap"), caught: .routine("tease"))
+    CompanionTests.returning(.imported(m), greeting: .routine("tap"))
+    for invalid in [["exec": "tap"], ["caught": "../tap"], ["sneak": "walk"], ["welcome": "greet"]] {
+      reject { _ = try modified { $0["behavior"] = invalid } }
+    }
+    for delays in [[9000], [Int.max, 100]] {
+      reject {
+        _ = try modified {
+          $0["behavior"] = ["sneak": "tap"]
+          $0["clips"] = ["idle": ["frames": [1], "ms": [200]],
+            "tap": ["frames": Array(repeating: 1, count: delays.count), "ms": delays]]
+        }
+      }
+    }
+
     // Release verification requires only the public key and the distributed file.
     let release = sample.appendingPathComponent("Pip.pet")
     let signed = try PetPackage(contentsOf: release)
@@ -42,6 +62,11 @@ enum PackageTests {
     assert(exported == bytes && signed.isOfficial && !pack.isOfficial)
     let scratch = folder.appendingPathComponent("edited.pet")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let adaptiveURL = folder.appendingPathComponent("adaptive.pet")
+    try adaptive.encoded().write(to: adaptiveURL)
+    let adaptiveCopy = try PetPackage(contentsOf: adaptiveURL)
+    assert(adaptiveCopy.manifest.behavior == aliases && !adaptiveCopy.isOfficial)
+    print("PASS · optional PetForge behavior, fallback clips, validation and round trip")
     let communityBytes = try pack.encoded()
     func edit(_ change: (inout [String: Any]) -> Void) throws -> Data {
       var object = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
@@ -70,8 +95,10 @@ enum PackageTests {
         $0["manifest"] = manifest
       },
     ] {
-      try invalid.write(to: scratch)
-      reject { _ = try PetPackage(contentsOf: scratch) }
+      // URL resource values may cache the size of a previous fixture.
+      let invalidURL = folder.appendingPathComponent(UUID().uuidString + ".pet")
+      try invalid.write(to: invalidURL)
+      reject { _ = try PetPackage(contentsOf: invalidURL) }
     }
     try library.install(pack, replacing: false)
     assert(library.originLabel(m.id, name: m.name) == "社区")

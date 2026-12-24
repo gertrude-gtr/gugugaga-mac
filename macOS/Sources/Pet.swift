@@ -54,7 +54,7 @@ enum Gag: String, CaseIterable, Codable {
   }
 }
 enum Mode: Equatable {
-  case idle, walk, climb, hop, sit, fall, land, carried, sleep
+  case idle, walk, climb, hop, sit, fall, land, carried, sleep, sneak
   case act(Gag)
   case routine(String)
   case stunt(Prank)
@@ -63,6 +63,7 @@ struct Personality: Codable {
   var bond = 0.0, grudge = 0.0, energy = 0.8, mischief = 0.3
   var saved = Date()
   var habits = Habits()
+  var rhythm = DailyRhythm()
   init() {}
   init(from decoder: Decoder) throws {
     let data = try decoder.container(keyedBy: CodingKeys.self)
@@ -73,6 +74,7 @@ struct Personality: Codable {
     saved = try data.decode(Date.self, forKey: .saved)
     // 0.3.x has only the original four moods. Keep them when upgrading.
     if let prior = try? data.decode(Habits.self, forKey: .habits) { habits = prior }
+    if let prior = try? data.decode(DailyRhythm.self, forKey: .rhythm) { rhythm = prior }
     habits.trim()
   }
   mutating func rest(since now: Date) {
@@ -81,6 +83,7 @@ struct Personality: Codable {
     energy = min(1, energy + elapsed / 900)
     saved = now
     habits.prune(at: now.timeIntervalSinceReferenceDate)
+    rhythm.age(at: now.timeIntervalSinceReferenceDate)
   }
   var feeling: String {
     if grudge > 0.55 { return "还在记仇" }
@@ -148,6 +151,13 @@ final class Pet {
   var level: MischiefLevel = .playful
   private(set) var realPointerAct = false
   private(set) var scene: PrankScene?
+  private(set) var plan: SneakPlan?
+  private var activity = ActivityRhythm()
+  private(set) var welcoming = false
+  private var lastMotion = 0.0
+  private var watched = false
+  private var approached = false
+  private var mayInvite = false
   private var lastPrank: Prank?
   private var destination: CGFloat = 0, velocity: CGFloat = 0, drift: CGFloat = 0
   private var sign: CGFloat = 1, distance: CGFloat = 0, liftStart: CGFloat = 0
@@ -172,6 +182,7 @@ final class Pet {
   private var leftShoe = false
   var needsComfort: Bool { mode == .act(.tumble) && comfortAt == nil && t < 4.12 }
   var feeling: String {
+    if let plan { return plan.feeling }
     if let scene { return scene.status }
     if needsComfort { return "等你哄哄" }
     if mode == .act(.busted) { return "我可什么都没干" }
@@ -185,14 +196,40 @@ final class Pet {
     if fell < 65 + h.caution * 75 { return "刚摔过，先不爬高" }
     return memory.feeling
   }
+  var rhythmSummary: String { memory.rhythm.summary(at: moment) }
+  func noteInteraction() {
+    activity.cancel()
+    memory.rhythm.note(interaction: true, at: moment)
+  }
+  func requestPrank(goal: Gag? = nil) {
+    noteInteraction()
+    memory.habits.record(.requested, at: moment, gag: goal)
+  }
+  func suspendAttention() {
+    activity.cancel()
+    lastPointer = nil
+    lastMotion = clock
+    nearSince = nil
+    nearMouse = false
+    mayInvite = false
+    watched = false
+    approached = false
+    busyUntil = -1
+    motionTime = 0
+    busy = false
+    if plan != nil { enter(.idle) }
+  }
   // Age interactions while hidden or suspended without advancing the animation.
   func syncTime(to date: Date) {
     let time = date.timeIntervalSinceReferenceDate
+    if abs(time - moment) > 60 { suspendAttention() }
     epoch = time - clock
     memory.saved = date
     memory.habits.prune(at: time)
+    memory.rhythm.age(at: time)
   }
   func forgetInteractions() {
+    suspendAttention()
     memory = kind.freshMemory()
     memory.saved = Date(timeIntervalSinceReferenceDate: moment)
     mind = Mind()
@@ -213,6 +250,9 @@ final class Pet {
   }
   private func enter(_ value: Mode) {
     scene = nil
+    welcoming = false
+    plan = nil
+    approached = false
     realPointerAct = false
     nearSince = nil
     afterWalk = nil
@@ -334,6 +374,7 @@ final class Pet {
   }
   func request(_ gag: Gag) {
     guard kind.acts.contains(gag) else { return }
+    noteInteraction()
     if kind.tricks.contains(gag) {
       memory.habits.record(.requested, at: moment, gag: gag)
       mind.started(.play(gag), at: moment)
@@ -375,6 +416,12 @@ final class Pet {
   }
 
   func touch(head: Bool, target: Int? = nil) {
+    noteInteraction()
+    if plan != nil {
+      memory.habits.noticed()
+      finishSneak(caught: true)
+      return
+    }
     if scene != nil {
       scene?.tap(target, at: t)
       return
@@ -416,6 +463,7 @@ final class Pet {
       memory.grudge = max(0, memory.grudge - 0.3)
     }
     if caughtInTheAct {
+      memory.habits.noticed()
       perform(.busted)
     } else if head {
       perform(.happy)
@@ -427,6 +475,8 @@ final class Pet {
   }
   func carry(to p: CGPoint, on screen: CGRect) {
     if mode != .carried {
+      if plan != nil { memory.habits.record(.interrupted, at: moment, gag: kind.sneakGoal) }
+      activity.cancel()
       interruptSuggestion()
       route = nil
       shake = 0
@@ -463,28 +513,43 @@ final class Pet {
     self.suggested = nil
   }
   // Only the current and previous cursor sample are needed, neither is persisted.
-  func observePointer(_ p: CGPoint, elapsed dt: Double, allowFlop: Bool = true) {
+  func observePointer(
+    _ p: CGPoint, elapsed dt: Double, allowFlop: Bool = true, trackActivity: Bool = true
+  ) {
     let previous = lastPointer
     let moved = lastPointer.map { hypot(p.x - $0.x, p.y - $0.y) > 2 } ?? false
     lastPointer = p
     motionTime = min(1, max(0, motionTime + (moved ? dt : -dt * 1.5)))
     if motionTime >= 0.65 { busyUntil = clock + 2.5 }
     busy = clock < busyUntil
+    if moved { lastMotion = clock }
+    if trackActivity && mode != .carried
+      && activity.sample(moved: moved, busy: busy, dt: dt, clock: clock) {
+      memory.rhythm.note(interaction: false, at: moment)
+    }
     mouseX = p.x
-    let near = hypot(p.x - point.x, p.y - point.y - h * 0.6) < h * (nearMouse ? 1.55 : 1.35)
-    if !near || busy { nearSince = nil } else if !nearMouse && mode == .idle { nearSince = clock }
+    let range = hypot(p.x - point.x, p.y - point.y - h * 0.6) / h
+    let near = range < (nearMouse ? 1.55 : 1.35)
+    // Require the owner to come back towards her. Her own footsteps must
+    // never count as a discovery, even if she reaches a stationary cursor.
+    let looking = range < (watched ? 1.40 : 1.05)
+    if plan != nil && moved && looking && !watched { approached = true }
+    watched = looking
+    mayInvite = allowFlop && bounds.contains(p) && range <= 3.8 && clock - lastMotion >= 1.2
+    if !near || busy || activity.returning { nearSince = nil }
+    else if !nearMouse && mode == .idle { nearSince = clock }
     nearMouse = near
     // A pass across the belly can happen between two slow idle ticks.
     // Require a fresh approach, never a stationary pointer, drag or long jump.
-    guard allowFlop, level == .wild, playful, !busy, mode == .idle, t > 0.4,
-      let previous, dt > 0, dt <= 0.25,
-      mind.canPrank(memory, at: moment, level: level) else { return }
+    guard allowFlop, level == .wild, playful, !busy, !activity.returning, mode == .idle, t > 0.4,
+      let previous, dt > 0, dt <= 0.25 else { return }
     let dx = p.x - previous.x, dy = p.y - previous.y
     let travel = hypot(dx, dy)
     let x = point.x - previous.x, y = point.y + h * 0.49 - previous.y
     guard travel > h * 0.04, travel < h * 2.5, hypot(x, y) > h * 0.40 else { return }
     let u = min(1, max(0, (dx * x + dy * y) / (travel * travel)))
-    if hypot(x - u * dx, y - u * dy) <= h * 0.40 {
+    if hypot(x - u * dx, y - u * dy) <= h * 0.40,
+      mind.canPrank(memory, at: moment, level: level) {
       playPrank(.flop)
       memory.mischief = 0.2
     }
@@ -504,10 +569,11 @@ final class Pet {
     let candidates = mind.options(
       memory, at: moment, near: nearMouse,
       canClimb: plan != nil, awayFromHome: home.map { abs(point.x - $0) > h } ?? false,
-      busy: busy, playful: playful, level: level, reacting: reacting, kind: kind)
+      busy: busy, playful: playful, level: level, reacting: reacting, kind: kind, canSneak: mayInvite)
     let intent = Mind.pick(candidates, roll: Double.random(in: 0..<1))
-    if intent != .stunt { mind.started(intent, at: moment) }
+    if intent != .stunt && intent != .sneak { mind.started(intent, at: moment) }
     switch intent {
+    case .sneak: startSneak(manual: false)
     case .stunt:
       guard let next = level.idleChoices(after: lastPrank).randomElement() else { return }
       playPrank(next)
@@ -554,6 +620,7 @@ final class Pet {
   }
   // Keep physics responsive while avoiding 60 wakeups/s for a static expression.
   var cadence: Double {
+    if let plan { return plan.phase == .sneaking ? 30 : 12 }
     if let scene {
       if scene.caught != nil { return scene.trick == .freeze ? 60 : 30 }
       return scene.trick.cadence(at: t)
@@ -571,7 +638,7 @@ final class Pet {
       }
     }
     switch mode {
-    case .routine, .stunt: return 30
+    case .routine, .stunt, .sneak: return 30
     case .idle: return blinkEnd > clock || nextBlink - clock < 0.14 ? 30 : 10
     case .sleep: return min(t, timer - t) < 0.92 ? 20 : 2
     case .sit: return 15
@@ -598,7 +665,23 @@ final class Pet {
       blinkEnd = clock + 0.19
       nextBlink = clock + Double.random(in: 2.3...5.6)
     }
+    if !waitingForClick && (mode == .idle || mode == .sleep) && activity.returning {
+      guard activity.welcome(at: clock, busy: busy) else { return }
+      guard memory.rhythm.preference(at: moment) != .quiet else { return }
+      if let m = kind.manifest {
+        let key = m.behavior?["welcome"] ?? "greet"
+        guard let clip = m.clips[key] ?? m.clips["tap"], clip.seconds <= 8 else { return }
+        playRoutine(key)
+      } else {
+        greet()
+      }
+      welcoming = true
+      mind.started(.approach, at: moment)
+      mind.started(.showPack, at: moment)
+      return
+    }
     switch mode {
+    case .sneak: advanceSneak(dt, interrupted: waitingForClick)
     case .idle:
       if waitingForClick {
         nearSince = nil
@@ -608,7 +691,7 @@ final class Pet {
         self.nearSince = nil
         if !busy && moment - mind.lastSocial > 18 { decide(reacting: true) }
       } else if nearSince == nil && t >= timer {
-        decide()
+        if activity.resting { enter(.sleep) } else { decide() }
       }
     case .walk:
       let dx = destination - point.x
@@ -740,7 +823,7 @@ final class Pet {
     case .fall: return "fall"
     case .land: return "land"
     case .sleep: return "sleep"
-    case .idle, .act, .stunt: return "idle"
+    case .idle, .act, .stunt, .sneak: return "idle"
     }
   }
 
@@ -760,11 +843,12 @@ final class Pet {
   }
 
   var look: Look {
+    if let plan { return sneakLook(plan) }
     if let scene { return scene.look(at: t, kind: kind, height: h, bounds: bounds) }
     if let m = kind.manifest { return packLook(m) }
     var a = Look(pose: .calm, x: point.x, y: point.y, size: h)
     switch mode {
-    case .routine, .stunt: break
+    case .routine, .stunt, .sneak: break
     case .idle:
       let blink = blinkEnd - clock
       if blink > 0 {
@@ -1084,5 +1168,101 @@ final class Pet {
       center: CGPoint(x: point.x + side * x * h, y: point.y + h * (0.066 + height)),
       height: h * 0.131,
       angle: side * (-2 * .pi * spin + 0.39 * bounce - 0.32 * arc(reach)))
+  }
+}
+
+// The plan controls anticipation only. Its payoff uses the ordinary action
+// clock, sounds, hit testing and collision rules, never a PointerRide.
+extension Pet {
+  func startSneak(manual: Bool = true) {
+    if manual { requestPrank(goal: kind.sneakGoal) }
+    if scene != nil { point.x = look.x }
+    reset(bounds)
+    enter(.sneak)
+    plan = SneakPlan(manual: manual, habits: memory.habits, level: level)
+    mind.started(.sneak, at: moment)
+    distance = 0
+    sign = mouseX < point.x ? -1 : 1
+    memory.mischief = 0.15
+  }
+
+  private func advanceSneak(_ dt: Double, interrupted: Bool) {
+    guard var p = plan, !interrupted, p.manual || (playful && level != .gentle) else {
+      enter(.idle)
+      return
+    }
+    let oldPhase = p.phase
+    let result = p.step(dt, watched: watched, approached: approached, busy: busy)
+    approached = false
+    plan = p
+    switch result {
+    case .abandon: enter(.idle)
+    case .caught:
+      memory.habits.noticed()
+      finishSneak(caught: true)
+    case .spotted:
+      memory.habits.noticed()
+    case .finish:
+      if p.discoveries == 0 { memory.habits.slippedAway() }
+      finishSneak(caught: false)
+    case .ongoing:
+      guard p.phase == .sneaking else { return }
+      if oldPhase != .sneaking {
+        // Choose a short route once, never chase across windows or screens.
+        let dx = mouseX - point.x
+        sign = dx < 0 ? -1 : 1
+        let room = max(0, abs(dx) - h * 0.64)
+        destination = safeX(point.x + sign * min(room, h * 0.84))
+        distance = 0
+      }
+      let step = min(abs(destination - point.x), dt * h * 0.85)
+      point.x = safeX(point.x + sign * step)
+      distance += step
+    }
+  }
+
+  private func finishSneak(caught: Bool) {
+    if let manifest = kind.manifest {
+      let key = caught ? "caught" : "sneak"
+      playRoutine(manifest.behavior?[key] ?? (caught ? "tease" : "tap"))
+    } else if caught {
+      perform(.busted)
+    } else if let goal = kind.sneakGoal {
+      mind.started(.play(goal), at: moment)
+      perform(goal)
+      if goal == .steal {
+        let away: CGFloat = mouseX >= point.x ? -1 : 1
+        let end = point.x + away * h * 1.52
+        if safeX(end) == end { sign = away }
+      }
+      suggested = goal
+    }
+  }
+
+  private func sneakLook(_ plan: SneakPlan) -> Look {
+    let pose = plan.pose(kind: kind, distance: distance, height: h)
+    let elapsed = plan.elapsed
+    var look = Look(pose: pose, x: point.x, y: point.y, size: h)
+    let facingLeft = plan.phase == .innocent ? mouseX >= point.x : sign < 0
+    look.flip = facingLeft
+    if plan.phase == .sneaking && elapsed < 1.09 {
+      look.y += h * 0.022 * abs(sin(distance * 2 * .pi / (h * 0.64)))
+    } else if plan.phase == .innocent {
+      look.y += h * 0.06 * arc(elapsed / 0.26)
+    }
+    if let m = kind.manifest {
+      let key: String
+      switch plan.phase {
+      case .watching: key = "idle"
+      case .sneaking: key = "walk"
+      case .innocent: key = plan.feignSleep ? "sleep" : "sit"
+      case .checking: key = "tease"
+      }
+      let clip = m.clips[key] ?? m.clips["idle"]!
+      look.tile = clip.frame(at: elapsed, loop: true)
+      look.y -= h * m.footOffset
+      look.flip = m.mirror && facingLeft
+    }
+    return look
   }
 }

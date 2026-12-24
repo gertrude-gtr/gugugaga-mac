@@ -62,6 +62,13 @@ enum PetKind: Equatable {
   var tap: Gag { self == .baby ? .nose : .flap }
   var doubleTap: Gag { self == .baby ? .prank : .slide }
   var greeting: Gag { self == .baby ? .happy : .flap }
+  var sneakGoal: Gag? {
+    switch self {
+    case .baby: return .steal
+    case .penguin: return .snack
+    case .imported: return nil
+    }
+  }
   var poses: [Pose] {
     guard manifest == nil else { return [] }
     return Pose.allCases.filter { pose in

@@ -16,7 +16,8 @@ import CoreText
       URL(fileURLWithPath: penguin ? "Penguin" : "../造型素材", isDirectory: true),
       pixelHeight: penguin ? 384 : nil, kind: kind)
     let mischief = !pranks && !penguin && CommandLine.arguments.contains("--mischief")
-    let floor = pranks ? 99 : (mischief ? 118 : 68)
+    let sneak = CommandLine.arguments.contains("--sneak")
+    let floor = pranks || sneak ? 99 : (mischief ? 118 : 68)
     let area = CGRect(x: 0, y: floor, width: width, height: height - floor)
     var pet = Pet(bounds: area, size: penguin ? 247 : (mischief ? 306 : 293), kind: kind)
     pet.point.x = mischief ? 247 : 425
@@ -55,7 +56,7 @@ import CoreText
     }
     var lastHit = CGPoint.zero
     var tapFrame = penguin ? 519 : (mischief ? 235 : 1300)
-    let length = levels ? 1560 : pranks ? 960 : (penguin ? 1590 : (mischief ? 438 : 1464))
+    let length = sneak ? 1248 : levels ? 1560 : pranks ? 960 : (penguin ? 1590 : (mischief ? 438 : 1464))
     let scenes: [(at: Int, trick: Prank, size: CGFloat)] =
       levels
       ? [(0, .freeze, 240), (222, .folder, 282), (516, .wash, 248), (912, .flop, 232), (1200, .poop, 264)]
@@ -83,7 +84,68 @@ import CoreText
         let t = Double(i) / 60
         var box = CGRect.zero
         let pointer: CGPoint
-        if pranks {
+        func label(_ text: String, at y: CGFloat, size: CGFloat, weight: NSFont.Weight) {
+          let line = CTLineCreateWithAttributedString(
+            NSAttributedString(
+              string: text,
+              attributes: [
+                .font: NSFont.systemFont(ofSize: size, weight: weight),
+                .foregroundColor: NSColor(cgColor: c(0x3a3036))!,
+              ]))
+          ctx.textPosition = CGPoint(
+            x: area.midX - CTLineGetTypographicBounds(line, nil, nil, nil) / 2, y: y)
+          CTLineDraw(line, ctx)
+        }
+        if sneak {
+          // Two tries with the same baby, then a fresh penguin. Replay pointer
+          // input only. The ordinary plan controls all poses and outcomes.
+          let chapter = i < 390 ? 0 : (i < 888 ? 1 : 2)
+          let frame = i - [0, 390, 888][chapter]
+          let time = Double(frame) / 60
+          if frame == 0 {
+            if chapter == 2 {
+              atlas = Atlas(URL(fileURLWithPath: "Penguin"), pixelHeight: 384, kind: .penguin)
+              pet = Pet(bounds: area, size: 250, kind: .penguin)
+            } else if chapter == 0 {
+              pet = Pet(bounds: area, size: 263)
+            }
+            pet.memory.habits.caution = 0.35
+            pet.point.x = 314
+            pet.suspendAttention()
+            tapFrame = -100
+          }
+          let approach = ease((time - 1.34) / 0.34)
+          let leave = ease((time - 2.15) / 0.34)
+          let again = chapter == 0 ? ease((time - 3.17) / 0.34) : 0
+          let k = chapter == 2 ? 0 : approach - leave + again
+          pointer = CGPoint(x: 844 - 355 * k, y: 346 - 68 * k)
+          pet.observePointer(pointer, elapsed: 1 / 60)
+          if frame == 0 { pet.startSneak() }
+          if frame == 114 && chapter < 2 {
+            precondition(pet.plan?.phase == .innocent && pet.plan?.feignSleep == (chapter == 1))
+          }
+          if frame == 220 && chapter == 0 { precondition(pet.mode == .act(.busted)) }
+          if frame == 342 && chapter == 1 { precondition(pet.mode == .act(.steal)) }
+          if frame == 180 && chapter == 2 { precondition(pet.mode == .act(.snack)) }
+          let top = [0xffeed9, 0xe4e5ff, 0xd3efff][chapter]
+          let bottom = [0xfacdb9, 0xf6d8df, 0xe1f4e7][chapter]
+          let wash = CGGradient(colorsSpace: space, colors: [c(top), c(bottom)] as CFArray,
+            locations: [0, 1])!
+          ctx.drawLinearGradient(wash, start: CGPoint(x: 0, y: 600), end: .zero, options: [])
+          let caption: String
+          if chapter == 0 {
+            caption = time < 1.5 ? "她好像在打鼠标的主意" :
+              (time < 3.32 ? "我一回头，她就站好了" : "再回头一次……抓到了！")
+          } else if chapter == 1 {
+            caption = time < 1.5 ? "怎么又来了？" :
+              (time < 3.1 ? "这回学会装睡了" : (time < 5.5 ? "刚走就睁眼" : "喂！把鼠标还我！"))
+          } else {
+            caption = time < 2.4 ? "换企鹅来，她想偷什么？" : "……原来是小鱼干"
+          }
+          label(["01    /    第一次抓包", "02    /    还是这只宝宝", "03    /    嘎嘎企鹅"][chapter],
+            at: 535, size: 20, weight: .semibold)
+          label(caption, at: 479, size: 35, weight: .bold)
+        } else if pranks {
           let scene = scenes.last(where: { $0.at <= i })!
           let trick = scene.trick
           let frame = i - scene.at
@@ -127,18 +189,6 @@ import CoreText
           let wash = CGGradient(
             colorsSpace: space, colors: [c(top), c(bottom)] as CFArray, locations: [0, 1])!
           ctx.drawLinearGradient(wash, start: CGPoint(x: 0, y: 600), end: .zero, options: [])
-          func label(_ text: String, at y: CGFloat, size: CGFloat, weight: NSFont.Weight) {
-            let line = CTLineCreateWithAttributedString(
-              NSAttributedString(
-                string: text,
-                attributes: [
-                  .font: NSFont.systemFont(ofSize: size, weight: weight),
-                  .foregroundColor: NSColor(cgColor: c(0x3a3036))!,
-                ]))
-            ctx.textPosition = CGPoint(
-              x: area.midX - CTLineGetTypographicBounds(line, nil, nil, nil) / 2, y: y)
-            CTLineDraw(line, ctx)
-          }
           let caption: String
           switch trick {
           case .freeze: caption = frame < 126 ? "卡住了？戳一下。" : "吓你一跳！"
@@ -233,7 +283,7 @@ import CoreText
           ctx.restoreGState()
         }
         atlas.paint(a, in: ctx)
-        let showPointer = mischief || (penguin ? (t > 7.78 && t < 9.48) : (t > 20.6 && t < 22.4))
+        let showPointer = sneak || mischief || (penguin ? (t > 7.78 && t < 9.48) : (t > 20.6 && t < 22.4))
         if pranks ? (i - tapFrame < 23) : showPointer {
           ctx.saveGState()
           ctx.translateBy(x: pointer.x, y: pointer.y)

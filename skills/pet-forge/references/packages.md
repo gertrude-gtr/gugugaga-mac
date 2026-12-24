@@ -12,6 +12,24 @@ out="$(mktemp -d)"
 
 做自己的角色时，复制[噗芽清单](../examples/pip/manifest.json)，换成自己的 ID、名称、署名、授权说明和动作。使用等分透明 PNG。要添加可供分享的短音效，请在新文件路径后再传一个 PCM WAV 文件路径。不传就保持无声。包内会原样保存 PNG 和 WAV 字节，分享前请检查文件内容及元数据。
 
+## 0.10.0 可选互动配置
+
+在 v1 清单里添加与 `clips` 同级的 `behavior`。例如，使用[噗芽的动作名](../examples/pip/manifest.json)，可以让她得手时蹦出一朵花，被抓时捧脸偷笑，迎接你时憋住喷嚏。
+
+```json
+{
+  "behavior": {
+    "sneak": "doubleTap",
+    "caught": "pat",
+    "welcome": "tease"
+  }
+}
+```
+
+三个事件均可省略。默认分别使用 `tap`、`tease`、`greet`，找不到就用 `tap`。自动迎接静音，默认动作超过 8 秒会跳过迎接。显式指定的动作必须是包内已有的 `tap`、`doubleTap`、`pat`、`tease` 或 `greet`，总时长不超过 8 秒。未知事件、缺失动作及超长映射会被拒绝。
+
+试探过程复用 `idle`、`walk`、`sit`、`sleep`、`tease`，缺失时显示 `idle`。时机、调皮档位与输入由宿主管理，配置不能执行脚本或控制系统鼠标。角色记忆不随包导出。请使用新版打包器，旧版可能会忽略或丢弃新字段。
+
 ## 0.9.0 起的来源验证
 
 普通打包命令生成社区作品，不需要密钥或联网。项目发布的 [Pip.pet](../examples/pip/Pip.pet) 带有签名。两份包可以包含相同的角色和图集。只有通过验证的文件显示「官方签名」。签名覆盖 ID、作者、许可、动作、性格、图集及可选音频。旧客户端可读取 v1 包，但不会验签，重新导出也可能丢失签名。
@@ -71,6 +89,8 @@ out="$(mktemp -d)"
 - 可选音频为一段 0.1 至 1.6 秒、8 至 48 kHz、单声道或双声道的 PCM WAV，上限 400 KiB。互动开始时播放，受全局声音开关控制，本地录音优先。应用导出时只带角色包原声。另选录音、记忆和偏好不随包走。
 
 ## English quick start
+
+Version 0.10.0 supports an optional `behavior` map alongside `clips` in a v1 manifest. Map `sneak` (success), `caught` and `welcome` to existing interaction clips up to eight seconds long. Omitted events default to `tap`, `tease` and `greet` respectively, falling back to `tap`. The host silences return greetings and skips long greetings. Older tools may drop these fields. Learned habits stay on the Mac.
 
 Version 0.9.0 verifies project signatures offline. The distributed Pip example is signed. Normal builds from `pack.sh` are community packages, including rebuilds using Pip's original inputs. Use a new ID for adaptations. An unsigned package cannot replace an installed signed pet. A signature authenticates the project release only. It grants no additional rights to the assets.
 

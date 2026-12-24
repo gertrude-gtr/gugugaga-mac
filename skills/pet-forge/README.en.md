@@ -14,6 +14,8 @@ With 咕咕嘎嘎 0.6.0, save [Pip.pet](examples/pip/Pip.pet). Right-click the p
 
 Starting in 0.9.0, the app verifies the distributed Pip example offline. The regular packer creates community pets. Use a new ID when adapting a signed character.
 
+Version 0.10.0 adds an optional [`behavior` map](references/packages.md). Pick an existing clip for each outcome when the pet sneaks away, gets caught or welcomes you back. Existing packages use defaults.
+
 ## Meet Pip
 
 On a Mac with Xcode or Command Line Tools, run the following from the repository root. Skip the first line if you are already in the skill folder. The demo runs locally without an API key, network connection or installed pet app.

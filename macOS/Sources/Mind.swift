@@ -23,6 +23,41 @@ struct Habits: Codable {
   var curiosity = Double.random(in: 0...1)
   var caution = Double.random(in: 0...1)
   var drowsiness = Double.random(in: 0...1)
+  // Optional keys keep the 0.9 habit record decodable in both directions.
+  private var lastGrowth: Double?
+  private(set) var alertness: Int?
+
+  mutating func noticed() {
+    alertness = min(3, max(0, alertness ?? 0) + 1)
+  }
+
+  mutating func slippedAway() {
+    alertness = max(0, (alertness ?? 0) - 1)
+  }
+
+  // Change gradually, independently of short-lived mood. A burst of taps
+  // counts once even when it produces several feedback events.
+  private mutating func learn(_ event: Event, at now: Double) {
+    if let lastGrowth, (0..<20).contains(now - lastGrowth) {
+      // A head tap can turn into teasing. Let that change of intent count once.
+      guard event == .teased || event == .interrupted,
+        min(age(of: .teased, at: now), age(of: .interrupted, at: now)) >= 20
+      else { return }
+    }
+    switch event {
+    case .comforted, .stroked:
+      affection += (1 - affection) * 0.055
+      caution *= 0.97
+    case .teased, .interrupted:
+      caution += (1 - caution) * 0.07
+      curiosity *= 0.97
+    case .requested, .welcomed:
+      curiosity += (1 - curiosity) * 0.055
+      affection += (1 - affection) * 0.02
+    case .fell, .settled: return
+    }
+    lastGrowth = now
+  }
 
   mutating func trim() {
     if recent.count > Self.limit { recent = Array(recent.suffix(Self.limit)) }
@@ -33,6 +68,7 @@ struct Habits: Codable {
   }
 
   mutating func record(_ event: Event, at now: Double, gag: Gag? = nil) {
+    learn(event, at: now)
     if recent.count >= Self.limit { recent.removeFirst(recent.count - Self.limit + 1) }
     recent.append(Moment(kind: event, at: now, gag: gag))
     guard let gag, Self.tricks.contains(gag) else { return }
@@ -97,7 +133,7 @@ struct Habits: Codable {
 enum Intention: Equatable {
   case wait, nap, stroll, climb, approach, retreat, home
   case play(Gag)
-  case showPack, stunt
+  case showPack, stunt, sneak
 }
 
 // Score only at a decision point. The motion state machine still owns every animation.
@@ -110,7 +146,7 @@ struct Mind {
 
   mutating func started(_ intention: Intention, at time: Double) {
     switch intention {
-    case .stunt:
+    case .stunt, .sneak:
       lastPrank = time
       lastShow = time
     case .showPack: lastShow = time
@@ -128,7 +164,7 @@ struct Mind {
   func canPrank(_ m: Personality, at now: Double, level: MischiefLevel) -> Bool {
     guard now - lastPrank >= level.cooldown, now - lastMoved >= 12,
       now - lastShow >= 24, m.energy > 0.12 + m.habits.drowsiness * 0.09,
-      m.mischief >= level.threshold else { return false }
+      m.mischief >= level.threshold, m.rhythm.preference(at: now) != .quiet else { return false }
     return [Habits.Event.fell, .comforted, .stroked, .teased].allSatisfy {
       m.habits.age(of: $0, at: now) >= 45
     }
@@ -136,12 +172,17 @@ struct Mind {
 
   func options(
     _ m: Personality, at now: Double, near: Bool, canClimb: Bool, awayFromHome: Bool,
-    busy: Bool, playful: Bool, level: MischiefLevel = .playful, reacting: Bool = false, kind: PetKind = .baby
+    busy: Bool, playful: Bool, level: MischiefLevel = .playful, reacting: Bool = false,
+    kind: PetKind = .baby, canSneak: Bool = false
   ) -> [(Intention, Double)] {
     let h = m.habits
     let sleepAt = 0.12 + h.drowsiness * 0.09
     if m.energy <= sleepAt { return [(.nap, 1)] }
     if busy { return [(.wait, 1)] }
+    let rhythm = m.rhythm.preference(at: now)
+    if rhythm == .quiet && !reacting {
+      return awayFromHome && now - lastMoved > 60 ? [(.home, 1)] : [(.wait, 1)]
+    }
     let pat = min(h.age(of: .comforted, at: now), h.age(of: .stroked, at: now))
     let teased = h.age(of: .teased, at: now)
     let fell = h.age(of: .fell, at: now)
@@ -158,16 +199,22 @@ struct Mind {
       if teased < 45 && teased <= pat && m.grudge > 0.35 {
         choices.append((.retreat, 1.65))
       } else if m.grudge < 0.45 {
-        let trust = 0.22 + m.bond * 0.55 + h.affection * 0.18
+        let trust = 0.22 + m.bond * 0.55 + h.affection * 0.18 + (rhythm == .social ? 0.25 : 0)
         choices.append((.approach, pat < 45 ? 1.6 : trust))
       }
     }
-    guard now - lastShow >= (playful ? 24 : 28), fell > 12 else { return choices }
+    guard rhythm != .quiet, now - lastShow >= (playful ? 24 : 28), fell > 12 else { return choices }
     if playful && !reacting && !near && canPrank(m, at: now, level: level)
     {
       // Match the other shows' baseline so a learned favorite still wins.
       let bonus: Double = level == .wild ? 0.15 : (level == .gentle ? 0.02 : 0.05)
       choices.append((.stunt, 0.07 + bonus + 0.61 * m.mischief + 0.11 * h.curiosity))
+      if canSneak && level != .gentle {
+        let goal = kind.sneakGoal
+        if goal.map({ h.bias(for: $0) >= 0 && now - (lastPlayed[$0] ?? -.infinity) >= 65 }) ?? true {
+          choices.append((.sneak, 0.85 + h.curiosity * 0.2 + bonus + (rhythm == .social ? 0.15 : 0)))
+        }
+      }
     }
     if kind.manifest != nil {
       if playful && now - lastShow >= 55 && (!reacting || near) {
